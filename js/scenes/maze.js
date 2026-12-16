@@ -1,0 +1,92 @@
+import { maze as mazeCopy } from '../copy.js';
+import { createLifecycle, el, failWith, flinch, readPages, startCountdown } from '../scene-kit.js';
+import { randInt } from '../util.js';
+import { wordOfLength } from '../words.js';
+
+export const kind = 'challenge';
+
+const LENGTHS = [5, 6, 7, 8, 9, 10, 11, 12];
+
+let lc = null;
+
+export function mount(root, ctx) {
+  lc = createLifecycle();
+  run(root, ctx, mazeCopy(ctx.difficulty.maze));
+}
+
+async function run(root, ctx, copy) {
+  const cfg = ctx.difficulty.maze;
+
+  await readPages(
+    root,
+    lc,
+    [
+      { heading: copy.heading, paragraphs: copy.story },
+      { rules: copy.rules },
+    ],
+    { cta: (isLast) => (isLast ? 'Begin' : 'Continue') },
+  );
+  await ctx.ready;
+
+  const arena = el('div', 'maze-arena');
+  const timer = el('div', 'maze-timer quiet');
+  const tally = el('div', 'maze-tally quiet');
+  const word = el('div', 'maze-word');
+  const row = el('div', 'maze-numbers');
+  for (const length of LENGTHS) {
+    const button = el('button', 'maze-number', String(length));
+    button.type = 'button';
+    button.dataset.value = String(length);
+    row.append(button);
+  }
+  arena.append(timer, tally, word, row);
+  root.append(arena);
+
+  let answer = 0;
+  let solved = 0;
+  let over = false;
+  const seen = new Set();
+
+  const nextWord = () => {
+    let length = answer;
+    while (length === answer) length = randInt(5, 12);
+    answer = length;
+    const text = wordOfLength(length, seen);
+    seen.add(text);
+    word.textContent = text;
+    tally.textContent = `${solved} of ${cfg.words}`;
+  };
+  nextWord();
+
+  const countdown = startCountdown(lc, cfg.seconds, timer, () => {
+    over = true;
+    failWith(root, lc, copy.death, () => ctx.die());
+  });
+
+  lc.on(row, 'pointerdown', (event) => {
+    if (over || event.button !== 0) return;
+    const button = event.target.closest('.maze-number');
+    if (!button) return;
+
+    if (Number(button.dataset.value) !== answer) {
+      flinch(button); // a wrong length does not count
+      flinch(word);
+      return;
+    }
+
+    solved += 1;
+    if (solved >= cfg.words) {
+      over = true;
+      countdown.stop();
+      tally.textContent = `${solved} of ${cfg.words}`;
+      lc.wait(700).then(() => ctx.clear());
+      return;
+    }
+    nextWord();
+  });
+}
+
+export function unmount() {
+  lc?.dispose();
+  lc = null;
+}

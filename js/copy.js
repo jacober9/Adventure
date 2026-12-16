@@ -1,0 +1,175 @@
+// Story text, taken from docs/Adventure Witch Game.md. Typos in the doc are fixed
+// (altar, thank you). Strings that contain markup are trusted constants.
+
+export const landing = {
+  title: 'Will you save the princess?',
+  lines: [
+    'She is <em>a</em>bout to be sa<em>c</em>rificed by a wit<em>c</em>h.',
+    'You will lik<em>e</em>ly die getting to her.',
+    'But just the same… you are her only ho<em>p</em>e. Good hun<em>t</em>ing.',
+  ],
+  smoke: 'A cloud of smoke engulfs you… Time and space warp about you.',
+};
+
+export function cliff(config, hearts) {
+  const windows = config.windows;
+  const penalty =
+    hearts > 1
+      ? 'If any of these are missed your health drops by half. Miss two and you die, and must start the game over.'
+      : 'Miss one and you die, and must start the game over.';
+  return {
+    heading: 'Top of the Cliff',
+    story: [
+      'You stand on the edge of a 300 foot cliff. Two hundred feet from you a twisted looking man stands in a black duster and hat, fiery eyes glowing red beneath the brim. With a rough laugh he draws a revolver and walks toward you.',
+      '“Another sacrifice,” he chuckles, and begins firing shots. Can you dodge the gunman?',
+    ],
+    rules: [
+      'There is a box on the left, right, top and bottom of the screen. When one flashes, a bullet is coming toward that part of you.',
+      'Press <b>A</b> to dodge a bullet coming for your right side, <b>W</b> to jump a bullet coming for your feet, <b>S</b> to duck a bullet coming for your head, and <b>D</b> to dodge a bullet coming for your left side.',
+      `As he approaches, the time you have to dodge shrinks, from ${windows[0]} ms down to ${windows[windows.length - 1]} ms. ${penalty}`,
+    ],
+    gunman: '“Another sacrifice.”',
+    death: 'The last shot finds you.',
+  };
+}
+
+export function fall(config) {
+  return {
+    heading: 'Down the Cliff',
+    story: [
+      'Well done, you dodged the gunman… Unfortunately, in the process you have fallen off the cliff.',
+      'Fortunately there are branches extending from trees growing out of the cliff wall. They can’t support your weight entirely, but by timing your fall right you can use the branches to slow your descent while minimizing damage to your body.',
+    ],
+    rules: [
+      `A number, 100, appears on the screen and counts down rapidly to 0. Press the <b>spacebar</b> as close to 0 as possible. Another number on the right of the screen is your velocity in feet per second. If you hit the ground at more than ${config.deadlySpeed} feet per second, you are done for.`,
+      'The closer to 0 you press the spacebar, the more you slow your velocity with each branch. Just don’t let it hit zero… that means you missed the branch, and you are likely done for.',
+    ],
+    death: (speed) => `You hit the ground at ${speed} feet per second.`,
+    survived: (speed) => `You hit the ground at ${speed} feet per second, and rise.`,
+  };
+}
+
+export function gather(config) {
+  return {
+    heading: 'The Cave Entrance',
+    story: [
+      'You stand at the bottom of the cliff. In front of you is a cave. Behind you is a pond of inky black liquid, and around the pond stand many trees. A miasma of deadly gas emanates from the pond, curling about unnaturally, as if it contains some level of intelligence.',
+      'The princess is being held deep within the cave. You must first gather materials for torches and rope before you can hope to venture into its dark depths.',
+    ],
+    rules: [
+      'Collect sticks, sap and vines from the trees while avoiding the deadly miasma.',
+      `The numbers 1 to 20 appear in random positions on the screen. You have ${config.seconds} seconds to click the number shown in large red script at the bottom. Each time you select a number, all the numbers change places again. Select ${config.count} numbers before the time is up.`,
+    ],
+    death: 'The miasma finds you.',
+  };
+}
+
+export function apparitions(config) {
+  return {
+    heading: 'Inside the Cave',
+    story: [
+      'Shadows from your torch play off the cave walls. Ghostly wails echo around you. Is it wind blowing through the cave? Or perhaps something more sinister?',
+      'Suddenly the echoing wails begin to take the form of words. <em>Leeeavve heerrre. Shhhhuutttt ooooouutttt ttttheeee lllliiightttt.</em> As the sound of the words takes on a more solid form, so do the apparitions. Their forms wisp into existence, standing as ghostly sentinels, only to vanish.',
+      'As you walk, your right arm brushes against where an apparition had been. There is a high pitched scream… and you feel a horrible burning pain as red blisters raise up.',
+    ],
+    rules: [
+      'You must make it deeper into the cave without brushing against any apparitions. To do so you must memorize their positions when they appear.',
+      `${config.words} words will appear on the screen. Memorize their exact order. They will then disappear and reappear in a mixed up order. Click on the words in their original order, from top to bottom. You must do this ${config.rounds} times.`,
+    ],
+    death: 'You brush against an apparition. The burning does not stop.',
+  };
+}
+
+export function maze(config) {
+  return {
+    heading: 'The Maze in the Cave Depths',
+    story: [
+      'You are standing at the start of a maze of passageways, with constant branches leading in various directions. You can hear the screams of a woman echoing off the walls around you.',
+      'There is no time to test the different passages. To save the princess you must choose the correct path through the maze. You must use observation to determine the most worn path through the cavern.',
+    ],
+    rules: [
+      `Words appear on the screen, from 5 to 12 characters long. The numbers 5 to 12 appear at the bottom. Count the characters in each word and click the matching number. You have ${config.seconds} seconds to correctly identify the length of ${config.words} words.`,
+    ],
+    death: 'You choose wrongly, and the screams fall silent.',
+  };
+}
+
+export const altar = {
+  pages: [
+    {
+      heading: 'The Witch’s Altar',
+      paragraphs: [
+        'You stand in a large open part of the cave. In the center of the space is a large flat stone slab. A woman lies upon the slab, tied down to shackles attached to the stone.',
+        'A tall woman in a black robe stands behind the altar with a curved knife in hand. Her head turns to look at you, and a pair of glowing green eyes stare at you in amusement from beneath long flowing hair.',
+      ],
+    },
+    {
+      paragraphs: [
+        'The witch moves toward you. It isn’t until her feet become visible as she rounds the stone altar that you notice that rather than walking… she is hovering several inches above the ground.',
+        'The witch whispers to the shadows. <em>“Thank you for bringing me another pet.”</em> A laugh is heard from the darkness, and the witch’s eyes now focus fully on you. <em>“Hello, hero. I have been waiting for you. Perhaps you will succeed where the others have failed. I hope you hold the required capacity to receive my gift.”</em>',
+      ],
+    },
+    {
+      paragraphs: [
+        'The witch suddenly hurtles toward you, a horrible laugh bursting from her lips. Before you can move her hands are on either side of your skull, and you begin to hear screaming coming from your mouth.',
+        'But it’s not your mouth anymore, not your body anymore… You feel a horrible chill as you find yourself plunged into inky blackness. There is the feeling of a part of you trapped deep in the inky black pond outside the cave. At the same time, as if from a great distance, you feel your limbs moving. But… you are not the one moving them.',
+        'You have the vague sense, through the murky darkness, of looking down at the woman bound to the altar. You feel a dagger being slipped into your hand.',
+      ],
+    },
+    {
+      paragraphs: [
+        'Suddenly a clarity slams into your mind, along with the realization that this is your last chance. If you don’t pull yourself back now it will be too late… You will be trapped… forever.',
+        'You begin clawing at the fragments of your memories as they try to slip away, drinking in everything that you have ever experienced, resisting mightily the whirlpool pulling you downward into a cold nothingness.',
+      ],
+    },
+  ],
+};
+
+export function regain(config) {
+  const [first, second] = config.pairs;
+  const last = config.pairs[config.pairs.length - 1];
+  return {
+    heading: 'Regain Your Body',
+    rules: [
+      `${first[0]} words appear on the screen. Memorize them. Then ${first[1]} words appear, and you must select the ${first[0]} you memorized from among them.`,
+      `Now ${second[0]} different words appear. Memorize them. Then ${second[1]} words appear, and you must select the ${second[0]}. And so it continues, until ${last[0]} words among ${last[1]}.`,
+    ],
+    death: 'The whirlpool takes what is left of you.',
+    outro: [
+      'Your eyes begin to clear. You feel your hands, your feet. You feel the curved blade in the palm of your right hand. Your whole body begins to tingle and you gingerly move your fingers.',
+      'The witch commands you to stab the woman and finish the ritual. You stare down and meet the princess’s eyes. You feel full control over your body return, and you lunge.',
+    ],
+  };
+}
+
+export function strike(config) {
+  const seconds = config.windows.map((ms) => String(ms / 1000));
+  return {
+    heading: 'Kill the Witch',
+    rules: [
+      `The screen will flash red three times. You must click the mouse button within ${seconds[0]} seconds for attack 1, then ${seconds[1]} for attack 2, then ${seconds[2]} for attack 3.`,
+      'Click too soon, and the witch will know.',
+    ],
+    death: 'Too slow. The witch’s hands find you again.',
+    early: 'Too soon. The witch is waiting.',
+    victory: [
+      {
+        paragraphs: [
+          'With an explosive movement you spin your body to the side while flinging your arm outward toward the witch. The blade slams into her chest as she screams in rage. You drive the blade home a second time into her chest, and with a third and final thrust the blade drives deep into the witch’s throat, and she falls to the ground as her glowing eyes go dark.',
+        ],
+      },
+      {
+        paragraphs: [
+          'You wipe the blood off of the blade onto the witch’s robes. Then you turn and cut the ropes binding the princess to the shackles. She stares at you with a mixture of wonder and confusion as you help her to her feet.',
+        ],
+      },
+      {
+        spirits: true,
+        paragraphs: [
+          'Suddenly a sharp crack like thunder explodes outward from the witch’s body, as a shockwave of twisted energy echoes loudly through the cavern. The princess grabs your hands tightly in fear, only to loosen her grip as a bright light begins illuminating the room.',
+          'With a cacophony of joyous whispers, dozens of <span class="spirit">glowing spirits</span> begin materializing around the altar. Then, as if on cue, they all rise off the ground, floating upward until vanishing through the cave ceiling.',
+        ],
+      },
+    ],
+  };
+}

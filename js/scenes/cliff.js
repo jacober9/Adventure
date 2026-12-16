@@ -1,0 +1,107 @@
+import { cliff as cliffCopy } from '../copy.js';
+import { createLifecycle, el, failWith, readPages } from '../scene-kit.js';
+import { pick, randInt } from '../util.js';
+
+export const kind = 'challenge';
+
+// Which key answers a bullet aimed at each part of you.
+// top = head (duck), bottom = feet (jump), left = your left side, right = your right side.
+const KEY_FOR = { top: 's', bottom: 'w', left: 'd', right: 'a' };
+const DIRECTIONS = Object.keys(KEY_FOR);
+
+let lc = null;
+
+export function mount(root, ctx) {
+  lc = createLifecycle();
+  const copy = cliffCopy(ctx.difficulty.cliff, ctx.maxHealth);
+
+  run(root, ctx, copy);
+}
+
+async function run(root, ctx, copy) {
+  await readPages(
+    root,
+    lc,
+    [
+      { heading: copy.heading, paragraphs: copy.story },
+      { rules: copy.rules },
+    ],
+    { cta: (isLast) => (isLast ? 'Begin' : 'Continue') },
+  );
+  await ctx.ready;
+
+  // The arena: four faint stone boxes and the gunman's line in the middle.
+  const arena = el('div', 'cliff-arena');
+  const boxes = {};
+  for (const direction of DIRECTIONS) {
+    const box = el('div', `cliff-box cliff-${direction}`);
+    box.append(el('span', 'cliff-key', KEY_FOR[direction].toUpperCase()));
+    boxes[direction] = box;
+    arena.append(box);
+  }
+  arena.append(el('p', 'cliff-gunman', copy.gunman));
+  root.append(arena);
+
+  let active = null; // the shot waiting for an answer
+
+  lc.on(window, 'keydown', (event) => {
+    if (event.repeat) return;
+    const key = event.key.toLowerCase();
+    if (!'wasd'.includes(key) || key.length !== 1) return;
+    active?.press(key, performance.now());
+  });
+
+  function fire(direction, windowMs) {
+    return new Promise((resolve) => {
+      const box = boxes[direction];
+      let startedAt = 0;
+      let alarm = null;
+
+      const settle = (outcome) => {
+        if (!active) return;
+        active = null;
+        lc.clearTimeout(alarm);
+        box.classList.remove('is-lit');
+        const mark = outcome === 'dodged' ? 'is-dodged' : 'is-hit';
+        box.classList.add(mark);
+        lc.timeout(() => box.classList.remove(mark), 450);
+        resolve(outcome);
+      };
+
+      // Start the clock on the frame where the box actually lights.
+      lc.frame(() => {
+        box.classList.add('is-lit');
+        startedAt = performance.now();
+        active = {
+          press: (key, now) =>
+            settle(key === KEY_FOR[direction] && now - startedAt <= windowMs ? 'dodged' : 'missed'),
+        };
+        alarm = lc.timeout(() => settle('missed'), windowMs);
+      });
+    });
+  }
+
+  for (const windowMs of ctx.difficulty.cliff.windows) {
+    await lc.wait(randInt(1500, 2000));
+    const outcome = await fire(pick(DIRECTIONS), windowMs);
+
+    if (outcome === 'missed') {
+      root.classList.remove('is-struck');
+      void root.getBoundingClientRect();
+      root.classList.add('is-struck');
+      const left = ctx.damage(1, { defer: true });
+      if (left === 0) {
+        failWith(root, lc, copy.death, () => ctx.die());
+        return;
+      }
+    }
+  }
+
+  await lc.wait(700);
+  ctx.clear();
+}
+
+export function unmount() {
+  lc?.dispose();
+  lc = null;
+}

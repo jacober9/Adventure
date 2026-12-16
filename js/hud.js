@@ -1,0 +1,70 @@
+// HUD, fixed bottom-left on every play scene: name, hearts, XP.
+
+const HEART_PATH =
+  'M12 21.2S3.3 15.9 2 10.2C1.2 6.4 3.6 3.6 6.8 3.6c2 0 3.7 1 5.2 2.9 1.5-1.9 3.2-2.9 5.2-2.9 3.2 0 5.6 2.8 4.8 6.6C20.7 15.9 12 21.2 12 21.2Z';
+
+const root = document.getElementById('hud');
+
+const nameEl = document.createElement('div');
+nameEl.className = 'hud-name small-caps';
+
+const heartsEl = document.createElement('div');
+heartsEl.className = 'hud-hearts';
+heartsEl.setAttribute('role', 'img');
+
+const xpEl = document.createElement('div');
+xpEl.className = 'hud-xp';
+
+root.append(nameEl, heartsEl, xpEl);
+
+let maxHearts = 0;
+let health = 0;
+
+function makeHeart() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'heart');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', HEART_PATH);
+  svg.append(path);
+  return svg;
+}
+
+function paintHearts(animateLoss) {
+  const hearts = heartsEl.children;
+  for (let i = 0; i < hearts.length; i += 1) {
+    const heart = hearts[i];
+    const empty = i >= health;
+    if (animateLoss && empty && !heart.classList.contains('is-empty')) {
+      heart.classList.remove('is-lost');
+      void heart.getBoundingClientRect(); // restart the animation
+      heart.classList.add('is-lost');
+    }
+    heart.classList.toggle('is-empty', empty);
+  }
+  heartsEl.setAttribute('aria-label', `${health} of ${maxHearts} hearts`);
+}
+
+/** Set how many hearts exist and how many are full. Used at the start of a run. */
+export function setHearts(current, max = maxHearts) {
+  if (max !== maxHearts) {
+    maxHearts = max;
+    heartsEl.replaceChildren(...Array.from({ length: max }, makeHeart));
+  }
+  const lost = current < health;
+  health = Math.max(0, Math.min(current, maxHearts));
+  paintHearts(lost);
+}
+
+export function setName(name) {
+  nameEl.textContent = name;
+}
+
+export function setXp(xp) {
+  xpEl.innerHTML = `<b>${xp}</b> XP`;
+}
+
+export function showHud(visible) {
+  root.hidden = !visible;
+}

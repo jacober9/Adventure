@@ -1,0 +1,123 @@
+@import "@fontsource/im-fell-english/400.css";
+@import "@fontsource/im-fell-english/400-italic.css";
+/* IM Fell only has old-style figures, which are hard to read as game numbers.
+   Counters, targets and number buttons use Cormorant's lining figures instead. */
+@import "@fontsource/cormorant-garamond/500.css";
+@import "@fontsource/cormorant-garamond/500-italic.css";
+
+:root {
+  /* Night */
+  --night: #0c0a09;
+  --stone: #1a1410;
+  --parchment: #e7dcc4;
+  --quiet: #8a7e6a;
+
+  /* Danger */
+  --blood: #8f1d2c;
+  --strike: #e23b3b;
+  --ember: #e23b3b;
+
+  /* Witch */
+  --miasma: #173024;
+  --witch-eyes: #b6f27a;
+
+  /* Spirits */
+  --spirit: #f0d78c;
+
+  /* Type */
+  --font-story: "IM Fell English", "Iowan Old Style", Georgia, serif;
+  --font-numbers: "Cormorant Garamond", "IM Fell English", Georgia, serif;
+  --text-body: clamp(1.15rem, 1.05rem + 0.4vw, 1.4rem);
+  --text-small: 0.95rem;
+  --text-huge: clamp(5rem, 14vw, 11rem);
+  --column: 38rem;
+  --leading: 1.75;
+
+  /* Motion (decorative only; timers in game code never read these) */
+  --veil-in: 900ms;
+  --veil-hold: 200ms;
+  --veil-out: 900ms;
+  --fade: 600ms;
+  --ease-smoke: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --veil-in: 180ms;
+    --veil-hold: 0ms;
+    --veil-out: 180ms;
+    --fade: 120ms;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--night);
+  color: var(--parchment);
+  font-family: var(--font-story);
+  font-size: 18px;
+  line-height: var(--leading);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+}
+
+body {
+  user-select: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 1px solid var(--quiet);
+  outline-offset: 4px;
+}
+
+::selection {
+  background: var(--blood);
+  color: var(--parchment);
+}
+
+/* Utility type */
+
+.huge,
+.numerals {
+  font-family: var(--font-numbers);
+  font-weight: 500;
+  font-variant-numeric: lining-nums;
+}
+
+.huge {
+  font-size: var(--text-huge);
+  line-height: 1;
+}
+
+.quiet {
+  color: var(--quiet);
+}
+
+.small-caps {
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
+}
+
+.red-script {
+  color: var(--blood);
+  font-style: italic;
+}

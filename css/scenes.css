@@ -1,0 +1,241 @@
+/* Shell */
+
+#app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 40%, rgba(26, 20, 16, 0.9), transparent 70%),
+    var(--night);
+}
+
+#stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.scene {
+  position: relative;
+  min-height: 0;
+  display: grid;
+  opacity: 0;
+  animation: scene-in var(--fade) var(--ease-smoke) forwards;
+}
+
+@keyframes scene-in {
+  to {
+    opacity: 1;
+  }
+}
+
+/* Story scenes: centered column. Challenge scenes use the whole viewport. */
+
+.scene-story {
+  place-items: center;
+  padding: 4rem 1.5rem;
+}
+
+.story {
+  width: min(100%, var(--column));
+  font-size: var(--text-body);
+  line-height: var(--leading);
+  text-wrap: pretty;
+}
+
+.story p {
+  margin: 0 0 1.4em;
+}
+
+.story p:last-child {
+  margin-bottom: 0;
+}
+
+.scene-challenge {
+  position: absolute;
+  inset: 0;
+}
+
+/* Text-only buttons: underlined like a ledger entry, never boxed */
+
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0 0 0.1em;
+  color: var(--parchment);
+  border-bottom: 1px solid var(--quiet);
+  transition: border-color 200ms var(--ease-smoke);
+}
+
+.link-button:hover {
+  border-bottom-color: var(--parchment);
+}
+
+.placeholder-actions {
+  display: flex;
+  gap: 2rem;
+}
+
+/* Smoke veil: layered radial gradients that drift while it covers the screen */
+
+#veil {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  background: var(--night);
+  transition:
+    opacity var(--veil-out) var(--ease-smoke),
+    visibility 0s linear var(--veil-out);
+}
+
+#veil.is-in {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity var(--veil-in) var(--ease-smoke),
+    visibility 0s;
+}
+
+.veil-layer {
+  position: absolute;
+  inset: -25%;
+  filter: blur(40px);
+  will-change: transform;
+}
+
+.veil-a {
+  background:
+    radial-gradient(circle at 30% 40%, rgba(23, 48, 36, 0.85), transparent 45%),
+    radial-gradient(circle at 70% 65%, rgba(26, 20, 16, 0.95), transparent 50%);
+  animation: smoke-drift-a 7s ease-in-out infinite alternate;
+}
+
+.veil-b {
+  background:
+    radial-gradient(circle at 60% 30%, rgba(138, 126, 106, 0.28), transparent 40%),
+    radial-gradient(circle at 20% 75%, rgba(23, 48, 36, 0.7), transparent 45%);
+  animation: smoke-drift-b 9s ease-in-out infinite alternate;
+}
+
+.veil-c {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(231, 220, 196, 0.1), transparent 55%),
+    radial-gradient(circle at 85% 20%, rgba(26, 20, 16, 0.9), transparent 40%);
+  animation: smoke-drift-c 11s ease-in-out infinite alternate;
+}
+
+@keyframes smoke-drift-a {
+  from { transform: translate3d(-6%, 4%, 0) scale(1); }
+  to { transform: translate3d(8%, -5%, 0) scale(1.18); }
+}
+
+@keyframes smoke-drift-b {
+  from { transform: translate3d(7%, -4%, 0) scale(1.1); }
+  to { transform: translate3d(-8%, 6%, 0) scale(0.95); }
+}
+
+@keyframes smoke-drift-c {
+  from { transform: translate3d(0, 6%, 0) scale(0.95); }
+  to { transform: translate3d(-5%, -7%, 0) scale(1.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .veil-layer {
+    animation: none;
+  }
+}
+
+/* HUD: bottom-left on every play scene */
+
+#hud {
+  position: absolute;
+  left: 1.75rem;
+  bottom: 1.5rem;
+  z-index: 20;
+  display: grid;
+  gap: 0.35rem;
+  pointer-events: none;
+}
+
+#hud[hidden] {
+  display: none;
+}
+
+.hud-name {
+  font-size: 1rem;
+  color: var(--parchment);
+}
+
+.hud-hearts {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.heart {
+  width: 1.6rem;
+  height: 1.6rem;
+  display: block;
+  overflow: visible;
+}
+
+.heart path {
+  stroke: var(--blood);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  fill: var(--blood);
+  transition: fill 400ms var(--ease-smoke), stroke 400ms var(--ease-smoke);
+}
+
+.heart.is-empty path {
+  fill: transparent;
+  stroke: #4a2a2e;
+}
+
+.heart.is-lost {
+  animation: heart-lost 450ms var(--ease-smoke);
+}
+
+@keyframes heart-lost {
+  0% { transform: scale(1.25) rotate(-6deg); filter: brightness(1.8); }
+  35% { transform: scale(0.9) rotate(4deg); }
+  100% { transform: scale(1) rotate(0); filter: none; }
+}
+
+.hud-xp {
+  font-size: var(--text-small);
+  color: var(--quiet);
+  font-variant-numeric: lining-nums;
+}
+
+.hud-xp b {
+  font-weight: 400;
+  color: var(--parchment);
+}
+
+/* Narrow screens: this path needs a keyboard */
+
+#keyboard-note {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  margin: 0;
+  padding: 2rem;
+  place-items: center;
+  text-align: center;
+  background: var(--night);
+  color: var(--parchment);
+  font-size: var(--text-body);
+  font-style: italic;
+}
+
+@media (max-width: 899px) {
+  #keyboard-note {
+    display: grid;
+  }
+}

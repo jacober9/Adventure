@@ -1,0 +1,732 @@
+/* Story pages, the landing, and each challenge. Decorative motion only: the timers
+   and windows in the scene scripts never read these durations. */
+
+.scene {
+  place-items: center;
+}
+
+/* Numbers you have to read quickly use lining figures */
+.gather-number,
+.maze-number,
+.gather-timer,
+.maze-timer,
+.gather-tally,
+.maze-tally,
+.ghost-round,
+.regain-label,
+.fall-delta {
+  font-family: var(--font-numbers);
+  font-weight: 500;
+  font-variant-numeric: lining-nums;
+}
+
+.story {
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+/* ---------- Pages (story, then rules, then Continue) ---------- */
+
+.page {
+  animation: scene-in var(--fade) var(--ease-smoke) both;
+}
+
+.page.is-leaving {
+  animation: page-out 400ms var(--ease-smoke) forwards;
+  pointer-events: none;
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.page-heading {
+  margin: 0 0 1.8rem;
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+}
+
+.page .rules {
+  font-size: 1.08rem;
+  line-height: 1.7;
+  color: #cfc4ac;
+}
+
+.page .rules b {
+  font-weight: 400;
+  color: var(--parchment);
+  border-bottom: 1px solid var(--quiet);
+}
+
+.page-actions {
+  display: flex;
+  align-items: baseline;
+  gap: 1.4rem;
+  margin-top: 2.2rem !important;
+}
+
+.page-hint {
+  font-size: var(--text-small);
+  font-style: italic;
+}
+
+/* Closing lines: death and survival */
+
+.fail-line,
+.note-line {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 2rem;
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(1.4rem, 1rem + 1.2vw, 2.2rem);
+  font-style: italic;
+  background: rgba(12, 10, 9, 0.9);
+  opacity: 0;
+  animation: scene-in 500ms var(--ease-smoke) forwards;
+}
+
+.fail-line {
+  text-shadow: 0 0 2.5rem var(--blood);
+}
+
+/* A wrong answer: darken and shake for an instant */
+
+.is-flinch {
+  animation: flinch 280ms var(--ease-smoke);
+}
+
+@keyframes flinch {
+  0% { filter: brightness(0.25); transform: translateX(-4px); }
+  30% { transform: translateX(4px); }
+  60% { transform: translateX(-2px); }
+  100% { filter: none; transform: translateX(0); }
+}
+
+/* ---------- Landing ---------- */
+
+.landing-title {
+  margin: 0 0 1.4em;
+  font-size: clamp(2rem, 1.4rem + 2vw, 3.1rem);
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.landing-line {
+  font-size: var(--text-body);
+}
+
+.letter {
+  cursor: pointer;
+  transition: color 300ms var(--ease-smoke), text-shadow 300ms var(--ease-smoke);
+}
+
+.letter:hover {
+  color: #fff7e0;
+}
+
+.letter.is-taken {
+  color: #fff7e0;
+  text-shadow: 0 0 0.7em rgba(231, 220, 196, 0.75);
+}
+
+.letter.is-reset {
+  animation: letter-reset 600ms var(--ease-smoke);
+}
+
+@keyframes letter-reset {
+  0% { color: var(--blood); }
+  100% { color: inherit; }
+}
+
+.glyph {
+  position: relative;
+}
+
+.is-evaporating .glyph {
+  animation: evaporate 1800ms var(--ease-smoke) var(--delay) forwards;
+}
+
+@keyframes evaporate {
+  to {
+    top: calc(var(--rise) * -1);
+    left: var(--drift);
+    opacity: 0;
+    filter: blur(10px);
+  }
+}
+
+.landing-smoke {
+  text-align: center;
+  font-size: clamp(1.4rem, 1rem + 1.2vw, 2rem);
+  font-style: italic;
+  animation: scene-in 1800ms var(--ease-smoke) both;
+}
+
+/* ---------- Top of the Cliff ---------- */
+
+.cliff-arena {
+  position: absolute;
+  inset: 0;
+}
+
+.cliff-box {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 1px solid #2b221b;
+  background: rgba(26, 20, 16, 0.55);
+  transition: background 260ms var(--ease-smoke), border-color 260ms var(--ease-smoke),
+    box-shadow 260ms var(--ease-smoke);
+}
+
+.cliff-top,
+.cliff-bottom {
+  left: 50%;
+  width: min(34rem, 52vw);
+  height: 5rem;
+  transform: translateX(-50%);
+}
+
+.cliff-top { top: 5%; }
+.cliff-bottom { bottom: 5%; }
+
+.cliff-left,
+.cliff-right {
+  top: 50%;
+  width: 6rem;
+  height: min(22rem, 45vh);
+  transform: translateY(-50%);
+}
+
+.cliff-left { left: 4%; }
+.cliff-right { right: 4%; }
+
+.cliff-key {
+  font-size: 1.4rem;
+  color: var(--quiet);
+  opacity: 0.35;
+}
+
+.cliff-box.is-lit {
+  transition: none;
+  border-color: var(--ember);
+  background: rgba(226, 59, 59, 0.42);
+  box-shadow: 0 0 3rem rgba(226, 59, 59, 0.55), inset 0 0 2rem rgba(226, 59, 59, 0.35);
+}
+
+.cliff-box.is-dodged {
+  border-color: rgba(231, 220, 196, 0.5);
+  background: rgba(231, 220, 196, 0.1);
+}
+
+.cliff-box.is-hit {
+  border-color: var(--blood);
+  background: rgba(143, 29, 44, 0.6);
+}
+
+.cliff-gunman {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  font-size: 1.15rem;
+  font-style: italic;
+  color: var(--quiet);
+}
+
+.scene.is-struck::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  box-shadow: inset 0 0 12rem rgba(143, 29, 44, 0.95);
+  animation: struck 550ms var(--ease-smoke) forwards;
+}
+
+@keyframes struck {
+  to { opacity: 0; }
+}
+
+/* ---------- Down the Cliff ---------- */
+
+.fall-arena {
+  position: absolute;
+  inset: 0;
+}
+
+.fall-middle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.4rem;
+}
+
+.fall-count.is-missed {
+  color: var(--blood);
+}
+
+.fall-delta {
+  min-height: 2.2rem;
+  margin: 0;
+  font-size: 1.6rem;
+  opacity: 0;
+}
+
+.fall-delta.is-shown {
+  animation: delta-in 1000ms var(--ease-smoke) forwards;
+}
+
+.fall-delta.is-missed {
+  color: var(--blood);
+  font-style: italic;
+}
+
+@keyframes delta-in {
+  0% { opacity: 0; transform: translateY(0.6rem); }
+  25% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0.55; }
+}
+
+.fall-note {
+  margin: 0;
+  font-size: var(--text-small);
+  font-style: italic;
+}
+
+.fall-speed {
+  position: absolute;
+  right: clamp(2rem, 6vw, 6rem);
+  top: 50%;
+  display: grid;
+  justify-items: end;
+  transform: translateY(-50%);
+}
+
+.fall-speed-value {
+  font-size: clamp(3rem, 7vw, 5.5rem);
+  transition: color 300ms var(--ease-smoke);
+}
+
+.fall-speed.is-deadly .fall-speed-value {
+  color: var(--blood);
+}
+
+.fall-pips,
+.strike-pips {
+  position: absolute;
+  left: 50%;
+  bottom: 2.5rem;
+  display: flex;
+  gap: 0.8rem;
+  transform: translateX(-50%);
+}
+
+.fall-pip,
+.strike-pip {
+  width: 0.65rem;
+  height: 0.65rem;
+  border: 1px solid var(--quiet);
+  border-radius: 50%;
+  transition: background 300ms var(--ease-smoke), border-color 300ms var(--ease-smoke);
+}
+
+.fall-pip.is-held {
+  background: var(--parchment);
+  border-color: var(--parchment);
+}
+
+.fall-pip.is-missed,
+.strike-pip.is-struck {
+  background: var(--blood);
+  border-color: var(--blood);
+}
+
+/* ---------- Cave Entrance ---------- */
+
+.gather-arena {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 38% at 30% 100%, rgba(23, 48, 36, 0.55), transparent 70%),
+    radial-gradient(ellipse 60% 30% at 78% 98%, rgba(23, 48, 36, 0.4), transparent 70%);
+}
+
+.gather-timer,
+.maze-timer {
+  position: absolute;
+  top: 1.4rem;
+  right: 2rem;
+  font-size: 2rem;
+  font-variant-numeric: lining-nums;
+}
+
+.gather-timer.is-low,
+.maze-timer.is-low {
+  color: var(--blood);
+}
+
+.gather-tally,
+.maze-tally {
+  position: absolute;
+  top: 1.7rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: var(--text-small);
+  letter-spacing: 0.1em;
+}
+
+.gather-number {
+  position: absolute;
+  padding: 0.45rem 0.9rem;
+  transform: translate(-50%, -50%);
+  background: none;
+  border: 0;
+  font-size: 2.2rem;
+  line-height: 1;
+  color: color-mix(in srgb, var(--parchment) 55%, var(--miasma));
+  transition: color 160ms var(--ease-smoke);
+}
+
+.gather-number:hover {
+  color: var(--parchment);
+}
+
+.gather-target {
+  position: absolute;
+  left: 50%;
+  bottom: 0.6rem;
+  transform: translateX(-50%);
+  font-size: clamp(4rem, 10vw, 8rem);
+  pointer-events: none;
+}
+
+/* ---------- Inside the Cave ---------- */
+
+.ghost-arena {
+  position: absolute;
+  inset: 0;
+}
+
+.ghost-round,
+.regain-label {
+  position: absolute;
+  top: 1.7rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: var(--text-small);
+  letter-spacing: 0.1em;
+}
+
+.ghost-column {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  gap: 0.3rem;
+  justify-items: center;
+  transform: translate(-50%, -50%);
+}
+
+.ghost-word {
+  padding: 0.1rem 1rem;
+  background: none;
+  border: 0;
+  font-size: 1.65rem;
+  line-height: 1.25;
+  letter-spacing: 0.05em;
+  color: rgba(231, 220, 196, 0.92);
+  text-shadow: 0 0 0.9em rgba(231, 220, 196, 0.35);
+}
+
+.is-showing .ghost-word {
+  animation: wisp-in 900ms var(--ease-smoke) var(--appear) both;
+}
+
+.is-returning .ghost-word {
+  animation: wisp-in 800ms var(--ease-smoke) both;
+}
+
+.is-vanishing .ghost-word {
+  animation: wisp-out 1000ms var(--ease-smoke) forwards;
+}
+
+@keyframes wisp-in {
+  from { opacity: 0; filter: blur(10px); transform: translateY(0.5rem); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+@keyframes wisp-out {
+  to { opacity: 0; filter: blur(12px); transform: translateY(-0.8rem); }
+}
+
+.ghost-choice {
+  cursor: pointer;
+}
+
+.ghost-choice:hover {
+  color: #fff7e0;
+}
+
+.ghost-choice.is-found {
+  opacity: 0.25;
+  cursor: default;
+  animation: none;
+}
+
+.ghost-choice.is-wrong,
+.regain-choice.is-wrong {
+  color: var(--blood);
+  text-shadow: 0 0 1.2em var(--blood);
+}
+
+.is-locked {
+  pointer-events: none;
+}
+
+/* Memorize bar: thin line that runs down while the words are showing */
+
+.hold {
+  position: absolute;
+  left: 50%;
+  bottom: 2.4rem;
+  width: min(20rem, 50vw);
+  height: 1px;
+  transform: translateX(-50%);
+  background: rgba(138, 126, 106, 0.18);
+}
+
+.hold-bar {
+  display: block;
+  height: 100%;
+  background: var(--quiet);
+  transform-origin: left center;
+}
+
+.hold.is-running .hold-bar {
+  animation: hold-run var(--hold) linear forwards;
+}
+
+@keyframes hold-run {
+  to { transform: scaleX(0); }
+}
+
+/* ---------- The Maze ---------- */
+
+.maze-arena {
+  position: absolute;
+  inset: 0;
+}
+
+.maze-word {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(2.8rem, 8vw, 6rem);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.maze-numbers {
+  position: absolute;
+  left: 50%;
+  bottom: 3rem;
+  display: flex;
+  gap: clamp(0.8rem, 2.4vw, 2rem);
+  transform: translateX(-50%);
+}
+
+.maze-number {
+  padding: 0.3rem 0.7rem;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--quiet);
+  font-size: 2.2rem;
+  line-height: 1.2;
+  font-variant-numeric: lining-nums;
+  color: var(--parchment);
+  transition: border-color 160ms var(--ease-smoke);
+}
+
+.maze-number:hover {
+  border-bottom-color: var(--parchment);
+}
+
+/* ---------- The Witch's Altar ---------- */
+
+.scene[data-scene="altar"] {
+  padding-top: 7rem;
+}
+
+.witch-eyes {
+  position: absolute;
+  top: 6%;
+  left: 50%;
+  display: flex;
+  gap: 2.4rem;
+  transform: translateX(-50%) scale(1);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 2600ms var(--ease-smoke), transform 1400ms var(--ease-smoke);
+}
+
+.witch-eyes.is-open {
+  opacity: 1;
+}
+
+.witch-eyes.is-wide {
+  transform: translateX(-50%) scale(1.5);
+}
+
+.witch-eye {
+  width: 3rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #e8ffc9 0%, var(--witch-eyes) 38%, transparent 74%);
+  box-shadow: 0 0 1.6rem var(--witch-eyes), 0 0 4rem rgba(182, 242, 122, 0.35);
+  animation: blink 7s ease-in-out infinite;
+}
+
+.witch-eye:first-child { rotate: 9deg; }
+.witch-eye:last-child { rotate: -9deg; }
+
+@keyframes blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .witch-eye { animation: none; }
+}
+
+/* ---------- Regain Your Body ---------- */
+
+.regain-arena {
+  position: absolute;
+  inset: 0;
+}
+
+.regain-prompt {
+  position: absolute;
+  top: 3.6rem;
+  left: 50%;
+  width: 100%;
+  text-align: center;
+  transform: translateX(-50%);
+  font-size: 1.1rem;
+  font-style: italic;
+  color: var(--quiet);
+}
+
+.regain-grid {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: min(62rem, 92vw);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem 1rem;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.regain-word {
+  padding: 0.35rem 0.5rem;
+  background: none;
+  border: 0;
+  font-size: 1.35rem;
+  line-height: 1.3;
+  color: rgba(231, 220, 196, 0.92);
+}
+
+.regain-grid.is-showing .regain-word {
+  animation: wisp-in 700ms var(--ease-smoke) var(--appear) both;
+}
+
+.regain-grid.is-vanishing .regain-word {
+  animation: wisp-out 800ms var(--ease-smoke) forwards;
+}
+
+.regain-choice {
+  cursor: pointer;
+  border-bottom: 1px solid transparent;
+  transition: border-color 160ms var(--ease-smoke), color 160ms var(--ease-smoke);
+}
+
+.regain-choice:hover {
+  border-bottom-color: var(--quiet);
+}
+
+.regain-choice.is-found {
+  color: var(--quiet);
+  border-bottom-color: var(--quiet);
+  cursor: default;
+}
+
+/* ---------- Kill the Witch ---------- */
+
+.strike-arena {
+  position: absolute;
+  inset: 0;
+}
+
+.strike-flash {
+  position: absolute;
+  inset: 0;
+  background: var(--strike);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms var(--ease-smoke);
+}
+
+.strike-flash.is-on {
+  opacity: 0.92;
+  transition: none;
+}
+
+.spirit {
+  color: var(--spirit);
+  text-shadow: 0 0 1em rgba(240, 215, 140, 0.5);
+}
+
+.motes {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mote {
+  position: absolute;
+  bottom: -12px;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: var(--spirit);
+  box-shadow: 0 0 0.7rem var(--spirit);
+  opacity: 0;
+  animation: mote-rise var(--dur) linear var(--delay) infinite;
+}
+
+@keyframes mote-rise {
+  0% { opacity: 0; transform: translate(0, 0); }
+  15% { opacity: 0.85; }
+  100% { opacity: 0; transform: translate(var(--sway), -105vh); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mote { display: none; }
+}

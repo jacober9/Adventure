@@ -17,13 +17,13 @@ export const difficulty = {
     fall: {
       startSpeed: 90, // ft/s
       branches: 6,
-      countdownMs: 900, // 100 -> 0
+      countdownMs: 765, // 100 -> 0 (was 900; 15% faster)
       safeSpeed: 30, // landing at or under this costs nothing
       severeSpeed: 40, // over safeSpeed costs 1 heart, over this costs 2
       bestBrake: 18, // ft/s removed by a press right at 0
       missPenalty: 15, // ft/s added when the number hits 0
     },
-    gather: { count: 16, seconds: 60 },
+    gather: { count: 20, seconds: 50 },
     // One round per entry: how many words to memorize, in order.
     apparitions: { words: [5, 6, 7], showMsPerWord: 1000 },
     maze: { words: 12, seconds: 60 },

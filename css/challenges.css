@@ -244,6 +244,36 @@
   color: var(--quiet);
 }
 
+.cliff-flash {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9rem;
+  height: 9rem;
+  margin: -4.5rem 0 0 -4.5rem;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    rgba(255, 252, 226, 1) 0%,
+    rgba(255, 214, 120, 0.95) 18%,
+    rgba(255, 140, 40, 0.55) 42%,
+    rgba(255, 90, 20, 0) 70%
+  );
+  mix-blend-mode: screen;
+}
+
+.cliff-flash.is-firing {
+  animation: muzzle-flash 110ms ease-out forwards;
+}
+
+@keyframes muzzle-flash {
+  0% { opacity: 1; transform: scale(0.5); }
+  40% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 0; transform: scale(1.4); }
+}
+
 .scene.is-struck::after {
   content: "";
   position: absolute;
@@ -668,6 +698,10 @@
 
 .regain-choice:hover {
   border-bottom-color: var(--quiet);
+}
+
+.regain-choice.is-wrong {
+  cursor: default;
 }
 
 .regain-choice.is-found {

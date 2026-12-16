@@ -81,9 +81,9 @@ export function apparitions(config) {
       'You must make it deeper into the cave without brushing against any apparitions. To do so you must memorize their positions when they appear.',
       `${config.words[0]} words will appear on the screen. Memorize their exact order. They will then disappear and reappear in a mixed up order. Click on the words in their original order, from top to bottom.`,
       `Then do it again with ${config.words.slice(1).map((n) => `${n} words`).join(', then ')}.`,
-      'Click the wrong word and you brush against an apparition. It burns, and costs you a heart. Then you must try again.',
+      'Click the wrong word and you brush against an apparition. It burns, and costs you a heart, but you push on.',
     ],
-    hurt: 'You brush against an apparition, and the burning is terrible. Steady yourself, and try again.',
+    hurt: 'You brush against an apparition, and the burning is terrible. You grit your teeth and push on.',
     death: 'You brush against an apparition. The burning does not stop.',
   };
 }
@@ -141,6 +141,7 @@ export function regain(config) {
     rules: [
       `${first[0]} words appear on the screen. Memorize them. Then ${first[1]} words appear, and you must select the ${first[0]} you memorized from among them.`,
       `Now ${second[0]} different words appear. Memorize them. Then ${second[1]} words appear, and you must select the ${second[0]}. And so it continues, until ${last[0]} words among ${last[1]}.`,
+      'Every wrong word you choose costs you a heart.',
     ],
     death: 'The whirlpool takes what is left of you.',
     outro: [

@@ -1,6 +1,7 @@
 import { cliff as cliffCopy } from '../copy.js';
 import { createLifecycle, el, failWith, readPages } from '../scene-kit.js';
 import { pick, randInt } from '../util.js';
+import { playGunshot } from '../audio.js';
 
 export const kind = 'challenge';
 
@@ -39,8 +40,17 @@ async function run(root, ctx, copy) {
     boxes[direction] = box;
     arena.append(box);
   }
-  arena.append(el('p', 'cliff-gunman', copy.gunman));
+  const flash = el('div', 'cliff-flash');
+  arena.append(flash, el('p', 'cliff-gunman', copy.gunman));
   root.append(arena);
+
+  // A momentary muzzle flash, with the crack of the revolver.
+  function muzzleFlash() {
+    flash.classList.remove('is-firing');
+    void flash.offsetWidth; // restart the animation if shots come close together
+    flash.classList.add('is-firing');
+    playGunshot();
+  }
 
   let active = null; // the shot waiting for an answer
 
@@ -71,6 +81,7 @@ async function run(root, ctx, copy) {
       // Start the clock on the frame where the box actually lights.
       lc.frame(() => {
         box.classList.add('is-lit');
+        muzzleFlash();
         startedAt = performance.now();
         active = {
           press: (key, now) =>

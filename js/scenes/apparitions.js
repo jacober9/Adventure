@@ -112,30 +112,34 @@ async function run(root, ctx, copy) {
 
   await lc.wait(700);
 
+  let passed = 0;
+
   for (let round = 1; round <= rounds; round += 1) {
     roundLabel.textContent = `${round} of ${rounds}`;
 
-    // Failing a round costs a heart at once. With hearts left, the round starts over.
-    for (;;) {
-      const cleared = await attempt(cfg.words[round - 1]);
-      if (cleared) break;
+    const cleared = await attempt(cfg.words[round - 1]);
 
-      const left = ctx.damage(1, { defer: true });
-      if (left === 0) {
-        failWith(root, lc, copy.death, () => ctx.die());
-        return;
-      }
-      root.classList.remove('is-struck');
-      void root.getBoundingClientRect();
-      root.classList.add('is-struck');
-      await showLine(root, lc, copy.hurt, 2000);
-      column.replaceChildren();
-      await lc.wait(400);
+    if (cleared) {
+      passed += 1;
+      await lc.wait(900);
+      continue;
     }
-    await lc.wait(900);
+
+    // A wrong word means you brushed an apparition: it costs a heart, and you push on.
+    const left = ctx.damage(1, { defer: true });
+    if (left === 0) {
+      failWith(root, lc, copy.death, () => ctx.die());
+      return;
+    }
+    root.classList.remove('is-struck');
+    void root.getBoundingClientRect();
+    root.classList.add('is-struck');
+    await showLine(root, lc, copy.hurt, 2200);
+    column.replaceChildren();
+    await lc.wait(400);
   }
 
-  ctx.clear();
+  ctx.clear(passed / rounds);
 }
 
 export function unmount() {

@@ -79,22 +79,42 @@ async function run(root, ctx, copy) {
 
     const cleared = await new Promise((resolve) => {
       let found = 0;
-      lc.on(grid, 'pointerdown', (event) => {
-        if (event.button !== 0) return;
-        const button = event.target.closest('.regain-choice');
-        if (!button || button.classList.contains('is-found') || found >= count) return;
+      const local = new AbortController(); // this round's clicks only
+      lc.signal.addEventListener('abort', () => local.abort(), { once: true });
+      grid.addEventListener(
+        'pointerdown',
+        (event) => {
+          if (event.button !== 0) return;
+          const button = event.target.closest('.regain-choice');
+          if (!button || found >= count) return;
+          if (button.classList.contains('is-found') || button.classList.contains('is-wrong')) return;
 
-        if (targetSet.has(button.textContent)) {
-          button.classList.add('is-found');
-          found += 1;
-          prompt.textContent = `Select the ${count} you memorized: ${found} of ${count}`;
-          if (found === count) resolve(true);
-        } else {
+          if (targetSet.has(button.textContent)) {
+            button.classList.add('is-found');
+            found += 1;
+            prompt.textContent = `Select the ${count} you memorized: ${found} of ${count}`;
+            if (found === count) {
+              local.abort();
+              resolve(true);
+            }
+            return;
+          }
+
+          // A wrong word costs a heart. The round carries on, unless that was your last heart.
           button.classList.add('is-wrong');
-          grid.classList.add('is-locked');
-          resolve(false);
-        }
-      });
+          const left = ctx.damage(1, { defer: true });
+          if (left === 0) {
+            grid.classList.add('is-locked');
+            local.abort();
+            resolve(false);
+            return;
+          }
+          root.classList.remove('is-struck');
+          void root.getBoundingClientRect();
+          root.classList.add('is-struck');
+        },
+        { signal: local.signal },
+      );
     });
 
     if (!cleared) {

@@ -130,9 +130,9 @@ function makeContext(id, token, ready) {
     go: live((sceneId) => go(sceneId)),
     /** Move to the next scene in story order. */
     next: live(() => go(nextScene(id))),
-    /** Award this scene's XP, then move on. */
-    clear: live(() => {
-      awardXp(XP_REWARD[id] ?? 0);
+    /** Award this scene's XP (all of it, or `fraction` of it), then move on. */
+    clear: live((fraction = 1) => {
+      awardXp(Math.round((XP_REWARD[id] ?? 0) * fraction));
       return go(nextScene(id));
     }),
     /**

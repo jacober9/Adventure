@@ -12,18 +12,20 @@ const REGAIN_PAIRS = [
 
 export const difficulty = {
   normal: {
-    hearts: 2,
-    cliff: { windows: [525, 475, 425, 375, 350, 325] },
+    hearts: 3,
+    cliff: { windows: [525, 475, 425, 390, 365, 350] },
     fall: {
       startSpeed: 90, // ft/s
       branches: 6,
       countdownMs: 900, // 100 -> 0
-      deadlySpeed: 30, // landing faster than this kills
+      safeSpeed: 30, // landing at or under this costs nothing
+      severeSpeed: 40, // over safeSpeed costs 1 heart, over this costs 2
       bestBrake: 18, // ft/s removed by a press right at 0
       missPenalty: 15, // ft/s added when the number hits 0
     },
-    gather: { count: 8, seconds: 60 },
-    apparitions: { words: 10, rounds: 3, showMs: 8000 },
+    gather: { count: 16, seconds: 60 },
+    // One round per entry: how many words to memorize, in order.
+    apparitions: { words: [5, 6, 7], showMsPerWord: 1000 },
     maze: { words: 12, seconds: 60 },
     regain: { pairs: REGAIN_PAIRS, showMsPerWord: 1500 },
     strike: { windows: [250, 200, 180] },
@@ -36,12 +38,13 @@ export const difficulty = {
       startSpeed: 110,
       branches: 6,
       countdownMs: 700,
-      deadlySpeed: 30,
+      safeSpeed: 30,
+      severeSpeed: 40,
       bestBrake: 18,
       missPenalty: 15,
     },
     gather: { count: 10, seconds: 45 },
-    apparitions: { words: 12, rounds: 4, showMs: 7000 },
+    apparitions: { words: [9, 10, 11, 12], showMsPerWord: 700 },
     maze: { words: 16, seconds: 45 },
     regain: { pairs: REGAIN_PAIRS, showMsPerWord: 1000 },
     strike: { windows: [180, 150, 120] },

@@ -15,7 +15,7 @@ export function cliff(config, hearts) {
   const windows = config.windows;
   const penalty =
     hearts > 1
-      ? 'If any of these are missed your health drops by half. Miss two and you die, and must start the game over.'
+      ? 'Each shot you miss costs you a heart. Lose them all and you die, and must start the game over.'
       : 'Miss one and you die, and must start the game over.';
   return {
     heading: 'Top of the Cliff',
@@ -41,10 +41,12 @@ export function fall(config) {
       'Fortunately there are branches extending from trees growing out of the cliff wall. They can’t support your weight entirely, but by timing your fall right you can use the branches to slow your descent while minimizing damage to your body.',
     ],
     rules: [
-      `A number, 100, appears on the screen and counts down rapidly to 0. Press the <b>spacebar</b> as close to 0 as possible. Another number on the right of the screen is your velocity in feet per second. If you hit the ground at more than ${config.deadlySpeed} feet per second, you are done for.`,
-      'The closer to 0 you press the spacebar, the more you slow your velocity with each branch. Just don’t let it hit zero… that means you missed the branch, and you are likely done for.',
+      `A number, 100, appears on the screen and counts down rapidly to 0. Press the <b>spacebar</b> as close to 0 as possible. Another number on the right of the screen is your velocity in feet per second. If you hit the ground at more than ${config.safeSpeed} feet per second it costs you a heart, and at more than ${config.severeSpeed}, two hearts.`,
+      'The closer to 0 you press the spacebar, the more you slow your velocity with each branch. Just don’t let it hit zero… that means you missed the branch, and you will fall faster.',
     ],
-    death: (speed) => `You hit the ground at ${speed} feet per second.`,
+    death: (speed) => `You hit the ground at ${speed} feet per second, and do not get up.`,
+    hurt: (speed, hearts) =>
+      `You hit the ground at ${speed} feet per second. It costs you ${hearts === 1 ? 'a heart' : `${hearts} hearts`}.`,
     survived: (speed) => `You hit the ground at ${speed} feet per second, and rise.`,
   };
 }
@@ -59,8 +61,11 @@ export function gather(config) {
     rules: [
       'Collect sticks, sap and vines from the trees while avoiding the deadly miasma.',
       `The numbers 1 to 20 appear in random positions on the screen. You have ${config.seconds} seconds to click the number shown in large red script at the bottom. Each time you select a number, all the numbers change places again. Select ${config.count} numbers before the time is up.`,
+      'Every number you are short when the time runs out costs you a heart.',
     ],
     death: 'The miasma finds you.',
+    short: (missing) =>
+      `You are ${missing} short. The miasma costs you ${missing === 1 ? 'a heart' : `${missing} hearts`}.`,
   };
 }
 
@@ -74,8 +79,11 @@ export function apparitions(config) {
     ],
     rules: [
       'You must make it deeper into the cave without brushing against any apparitions. To do so you must memorize their positions when they appear.',
-      `${config.words} words will appear on the screen. Memorize their exact order. They will then disappear and reappear in a mixed up order. Click on the words in their original order, from top to bottom. You must do this ${config.rounds} times.`,
+      `${config.words[0]} words will appear on the screen. Memorize their exact order. They will then disappear and reappear in a mixed up order. Click on the words in their original order, from top to bottom.`,
+      `Then do it again with ${config.words.slice(1).map((n) => `${n} words`).join(', then ')}.`,
+      'Click the wrong word and you brush against an apparition. It burns, and costs you a heart. Then you must try again.',
     ],
+    hurt: 'You brush against an apparition, and the burning is terrible. Steady yourself, and try again.',
     death: 'You brush against an apparition. The burning does not stop.',
   };
 }

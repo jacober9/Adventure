@@ -42,7 +42,7 @@ async function run(root, ctx, copy) {
   let velocity = cfg.startSpeed;
   const paintSpeed = () => {
     speedValue.textContent = String(Math.round(velocity));
-    speed.classList.toggle('is-deadly', velocity > cfg.deadlySpeed);
+    speed.classList.toggle('is-deadly', velocity > cfg.safeSpeed);
   };
   paintSpeed();
 
@@ -118,11 +118,22 @@ async function run(root, ctx, copy) {
     await lc.wait(1000);
   }
 
+  // Judge the speed the player is shown, so 30 on the screen never costs a heart.
   const landing = Math.round(velocity);
-  if (velocity > cfg.deadlySpeed) {
+  let cost = 0;
+  if (landing > cfg.severeSpeed) cost = 2;
+  else if (landing > cfg.safeSpeed) cost = 1;
+
+  if (cost === 0) {
+    failWith(root, lc, copy.survived(landing), () => ctx.clear(), 2000, 'note-line');
+    return;
+  }
+
+  const left = ctx.damage(cost, { defer: true });
+  if (left === 0) {
     failWith(root, lc, copy.death(landing), () => ctx.die());
   } else {
-    failWith(root, lc, copy.survived(landing), () => ctx.clear(), 2000, 'note-line');
+    failWith(root, lc, copy.hurt(landing, cost), () => ctx.clear(), 2400, 'note-line');
   }
 }
 

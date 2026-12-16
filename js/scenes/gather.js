@@ -80,9 +80,16 @@ async function run(root, ctx, copy) {
   reshuffle();
   chooseTarget();
 
+  // Time is up: every number short costs a heart. With hearts left you walk on, bruised.
   const countdown = startCountdown(lc, cfg.seconds, timer, () => {
     over = true;
-    failWith(root, lc, copy.death, () => ctx.die());
+    const missing = cfg.count - found;
+    const left = ctx.damage(missing, { defer: true });
+    if (left === 0) {
+      failWith(root, lc, copy.death, () => ctx.die());
+    } else {
+      failWith(root, lc, copy.short(missing), () => ctx.clear(found / cfg.count), 2600, 'note-line');
+    }
   });
 
   lc.on(arena, 'pointerdown', (event) => {

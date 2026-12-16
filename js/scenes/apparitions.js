@@ -1,5 +1,5 @@
 import { apparitions as apparitionsCopy } from '../copy.js';
-import { createLifecycle, el, failWith, readPages } from '../scene-kit.js';
+import { createLifecycle, el, failWith, readPages, showLine } from '../scene-kit.js';
 import { shuffle } from '../util.js';
 import { pickWords } from '../words.js';
 
@@ -35,12 +35,12 @@ async function run(root, ctx, copy) {
   root.append(arena);
 
   const used = new Set();
+  const rounds = cfg.words.length;
 
-  await lc.wait(700);
-
-  for (let round = 1; round <= cfg.rounds; round += 1) {
-    roundLabel.textContent = `${round} of ${cfg.rounds}`;
-    const words = pickWords(cfg.words, { maxLength: 8, exclude: used });
+  /** One attempt at a round: show the words, hide them, let the player click them back in order. */
+  async function attempt(wordCount) {
+    const showMs = cfg.showMsPerWord * wordCount;
+    const words = pickWords(wordCount, { maxLength: 8, exclude: used });
     words.forEach((word) => used.add(word));
 
     // 1. The apparitions wisp into existence, in order, top to bottom.
@@ -53,11 +53,11 @@ async function run(root, ctx, copy) {
       }),
     );
     column.className = 'ghost-column is-showing';
-    hold.style.setProperty('--hold', `${cfg.showMs}ms`);
+    hold.style.setProperty('--hold', `${showMs}ms`);
     hold.classList.remove('is-running');
     void hold.getBoundingClientRect();
     hold.classList.add('is-running');
-    await lc.wait(cfg.showMs);
+    await lc.wait(showMs);
 
     // 2. They vanish.
     hold.classList.remove('is-running');
@@ -79,28 +79,58 @@ async function run(root, ctx, copy) {
     );
     column.className = 'ghost-column is-returning';
 
-    const cleared = await new Promise((resolve) => {
+    return new Promise((resolve) => {
+      const local = new AbortController(); // this attempt's clicks only
+      lc.signal.addEventListener('abort', () => local.abort(), { once: true });
       let next = 0;
-      lc.on(column, 'pointerdown', (event) => {
-        if (event.button !== 0) return;
-        const button = event.target.closest('.ghost-choice');
-        if (!button || button.classList.contains('is-found') || next >= words.length) return;
 
-        if (button.textContent === words[next]) {
-          button.classList.add('is-found');
-          next += 1;
-          if (next === words.length) resolve(true);
-        } else {
-          button.classList.add('is-wrong');
-          column.classList.add('is-locked');
-          resolve(false);
-        }
-      });
+      column.addEventListener(
+        'pointerdown',
+        (event) => {
+          if (event.button !== 0) return;
+          const button = event.target.closest('.ghost-choice');
+          if (!button || button.classList.contains('is-found') || next >= words.length) return;
+
+          if (button.textContent === words[next]) {
+            button.classList.add('is-found');
+            next += 1;
+            if (next === words.length) {
+              local.abort();
+              resolve(true);
+            }
+          } else {
+            button.classList.add('is-wrong');
+            column.classList.add('is-locked');
+            local.abort();
+            resolve(false);
+          }
+        },
+        { signal: local.signal },
+      );
     });
+  }
 
-    if (!cleared) {
-      failWith(root, lc, copy.death, () => ctx.die());
-      return;
+  await lc.wait(700);
+
+  for (let round = 1; round <= rounds; round += 1) {
+    roundLabel.textContent = `${round} of ${rounds}`;
+
+    // Failing a round costs a heart at once. With hearts left, the round starts over.
+    for (;;) {
+      const cleared = await attempt(cfg.words[round - 1]);
+      if (cleared) break;
+
+      const left = ctx.damage(1, { defer: true });
+      if (left === 0) {
+        failWith(root, lc, copy.death, () => ctx.die());
+        return;
+      }
+      root.classList.remove('is-struck');
+      void root.getBoundingClientRect();
+      root.classList.add('is-struck');
+      await showLine(root, lc, copy.hurt, 2000);
+      column.replaceChildren();
+      await lc.wait(400);
     }
     await lc.wait(900);
   }

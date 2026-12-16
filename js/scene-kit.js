@@ -198,6 +198,14 @@ export async function failWith(root, lc, text, then, holdMs = 2200, className = 
   then();
 }
 
+/** Show a line over the scene for `ms`, then take it away. Resolves when it is gone. */
+export async function showLine(root, lc, text, ms = 2000, className = 'note-line') {
+  const line = el('p', className, text);
+  root.append(line);
+  await lc.wait(ms);
+  line.remove();
+}
+
 /** A shake-and-darken for wrong answers. Decorative only. */
 export function flinch(node) {
   node.classList.remove('is-flinch');

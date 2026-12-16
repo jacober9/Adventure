@@ -1,13 +1,14 @@
 // Every tunable number lives here. Scenes read their own block from ctx.difficulty.
 // All times are in milliseconds unless the name says otherwise.
 
+// [words to memorize, words to choose from]
 const REGAIN_PAIRS = [
-  [5, 20],
-  [7, 22],
-  [9, 24],
-  [11, 28],
-  [13, 32],
-  [15, 36],
+  [4, 10],
+  [5, 12],
+  [6, 14],
+  [7, 16],
+  [8, 18],
+  [9, 20],
 ];
 
 export const difficulty = {

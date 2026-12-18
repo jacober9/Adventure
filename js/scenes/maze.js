@@ -2,12 +2,15 @@ import { maze as mazeCopy } from '../copy.js';
 import { createLifecycle, el, failWith, flinch, readPages, startCountdown } from '../scene-kit.js';
 import { randInt } from '../util.js';
 import { wordOfLength } from '../words.js';
+import { createMazeBackdrop } from '../maze-backdrop.js';
+import { startMazeScreams } from '../audio.js';
 
 export const kind = 'challenge';
 
 const LENGTHS = [5, 6, 7, 8, 9, 10, 11, 12];
 
 let lc = null;
+let screams = null;
 
 export function mount(root, ctx) {
   lc = createLifecycle();
@@ -41,6 +44,8 @@ async function run(root, ctx, copy) {
   }
   arena.append(timer, tally, word, row);
   root.append(arena);
+  createMazeBackdrop(arena, lc); // the faint outline of forking passages
+  screams = startMazeScreams(); // a woman, far off, now and then
 
   let answer = 0;
   let solved = 0;
@@ -87,6 +92,8 @@ async function run(root, ctx, copy) {
 }
 
 export function unmount() {
+  screams?.stop();
+  screams = null;
   lc?.dispose();
   lc = null;
 }

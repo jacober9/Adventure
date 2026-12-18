@@ -1,11 +1,13 @@
 import { regain as regainCopy } from '../copy.js';
 import { createLifecycle, el, failWith, readPages } from '../scene-kit.js';
+import { startWitchLaughter } from '../audio.js';
 import { shuffle } from '../util.js';
 import { pickWords } from '../words.js';
 
 export const kind = 'challenge';
 
 let lc = null;
+let laughter = null;
 
 export function mount(root, ctx) {
   lc = createLifecycle();
@@ -26,6 +28,7 @@ async function run(root, ctx, copy) {
   hold.append(el('span', 'hold-bar'));
   arena.append(label, prompt, grid, hold);
   root.append(arena);
+  laughter = startWitchLaughter(); // her laughter, somewhere behind you, now and then
 
   const usedTargets = new Set();
   await lc.wait(700);
@@ -118,6 +121,7 @@ async function run(root, ctx, copy) {
     });
 
     if (!cleared) {
+      laughter?.stop();
       failWith(root, lc, copy.death, () => ctx.die());
       return;
     }
@@ -125,12 +129,15 @@ async function run(root, ctx, copy) {
   }
 
   // Your eyes begin to clear.
+  laughter?.stop();
   arena.remove();
   await readPages(root, lc, [{ paragraphs: copy.outro }], { cta: 'Continue' });
   ctx.clear();
 }
 
 export function unmount() {
+  laughter?.stop();
+  laughter = null;
   lc?.dispose();
   lc = null;
 }

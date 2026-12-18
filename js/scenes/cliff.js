@@ -2,6 +2,7 @@ import { cliff as cliffCopy } from '../copy.js';
 import { createLifecycle, el, failWith, readPages } from '../scene-kit.js';
 import { pick, randInt } from '../util.js';
 import { playGunshot } from '../audio.js';
+import { createGunman } from '../gunman-figure.js';
 
 export const kind = 'challenge';
 
@@ -40,15 +41,19 @@ async function run(root, ctx, copy) {
     boxes[direction] = box;
     arena.append(box);
   }
-  const flash = el('div', 'cliff-flash');
-  arena.append(flash, el('p', 'cliff-gunman', copy.gunman));
+  // The shadow of the gunman stands behind everything else; his flash comes from his raised arm.
+  const gunman = createGunman(lc);
+  arena.prepend(gunman.root);
+  arena.append(el('p', 'cliff-gunman', copy.gunman));
   root.append(arena);
 
   // A momentary muzzle flash, with the crack of the revolver.
   function muzzleFlash() {
+    const { flash } = gunman;
     flash.classList.remove('is-firing');
     void flash.offsetWidth; // restart the animation if shots come close together
     flash.classList.add('is-firing');
+    gunman.fire();
     playGunshot();
   }
 

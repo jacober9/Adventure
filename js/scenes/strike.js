@@ -1,5 +1,5 @@
 import { strike as strikeCopy } from '../copy.js';
-import { afterPaint, createLifecycle, el, failWith, readPages } from '../scene-kit.js';
+import { afterPaint, createLifecycle, el, failWith, readPages, showLine } from '../scene-kit.js';
 import { rand, randInt } from '../util.js';
 
 export const kind = 'challenge';
@@ -44,26 +44,16 @@ async function run(root, ctx, copy) {
   let litAt = 0;
   let windowMs = 0;
   let alarm = null;
-  let onHit = null;
+  let settle = null;
   let over = false;
 
-  const lose = (text) => {
-    if (over) return;
-    over = true;
-    phase = 'idle';
-    lc.clearTimeout(alarm);
-    flash.classList.remove('is-on');
-    failWith(root, lc, text, () => ctx.die());
-  };
-
   lc.on(window, 'pointerdown', (event) => {
-    if (over || event.button !== 0) return;
+    if (over || event.button !== 0 || !settle) return;
     if (phase === 'waiting') {
-      lose(copy.early);
+      settle('early');
     } else if (phase === 'lit') {
       const late = performance.now() - litAt > windowMs;
-      if (late) lose(copy.death);
-      else onHit();
+      settle(late ? 'missed' : 'hit');
     }
   });
 
@@ -75,26 +65,43 @@ async function run(root, ctx, copy) {
     if (over) return;
 
     windowMs = cfg.windows[attack];
-    const hit = new Promise((resolve) => {
-      onHit = () => {
+    const outcome = await new Promise((resolve) => {
+      settle = (result) => {
         phase = 'idle';
         lc.clearTimeout(alarm);
-        resolve();
+        flash.classList.remove('is-on');
+        settle = null;
+        resolve(result);
       };
+
+      // The clock starts on the frame where the red actually lands.
+      afterPaint(lc, () => {
+        if (!settle) return;
+        litAt = performance.now();
+        phase = 'lit';
+        flash.classList.add('is-on');
+        alarm = lc.timeout(() => settle?.('missed'), windowMs);
+      });
     });
 
-    // The clock starts on the frame where the red actually lands.
-    await afterPaint(lc, () => {
-      litAt = performance.now();
-      phase = 'lit';
-      flash.classList.add('is-on');
-      alarm = lc.timeout(() => lose(copy.death), windowMs);
-    });
+    if (outcome === 'hit') {
+      pipEls[attack].classList.add('is-struck');
+      await lc.wait(900); // clicks during this beat are ignored
+      continue;
+    }
 
-    await hit;
-    flash.classList.remove('is-on');
-    pipEls[attack].classList.add('is-struck');
-    await lc.wait(900); // clicks during this beat are ignored
+    // She stabbed you. One heart. With hearts left, the next flash still comes.
+    root.classList.remove('is-struck');
+    void root.getBoundingClientRect();
+    root.classList.add('is-struck');
+    const left = ctx.damage(1, { defer: true });
+    if (left === 0) {
+      over = true;
+      failWith(root, lc, copy.death, () => ctx.die());
+      return;
+    }
+    await showLine(root, lc, outcome === 'early' ? copy.early : copy.hurt, 2200);
+    await lc.wait(500);
   }
 
   // The witch falls.

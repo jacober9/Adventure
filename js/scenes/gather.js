@@ -1,6 +1,7 @@
 import { gather as gatherCopy } from '../copy.js';
 import { createLifecycle, el, failWith, flinch, readPages, startCountdown } from '../scene-kit.js';
 import { rand, shuffle } from '../util.js';
+import { createMiasmaBackdrop } from '../miasma-backdrop.js';
 
 export const kind = 'challenge';
 
@@ -56,6 +57,7 @@ async function run(root, ctx, copy) {
   });
   arena.append(timer, tally, ...buttons, target);
   root.append(arena);
+  createMiasmaBackdrop(arena, lc); // the pond's poison drifting across the scene
 
   let wanted = 0;
   let found = 0;

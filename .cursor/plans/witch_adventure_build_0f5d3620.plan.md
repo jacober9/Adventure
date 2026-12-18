@@ -4,19 +4,19 @@ overview: Build the witch adventure as a desktop browser story in HTML, CSS, and
 todos:
   - id: theme-shell
     content: Add the night storybook theme, smoke transitions, scene shell, and hearts/name/XP HUD
-    status: pending
+    status: completed
   - id: router-state
     content: Add the scene router, run state, difficulty config, and death back to the cliff
-    status: pending
+    status: completed
   - id: landing-challenges
     content: Build landing plus cliff, fall, gather, apparitions, maze, altar, regain, and strike on normal
-    status: pending
+    status: completed
   - id: epilogue-copy
     content: Play the victory prose and hold the player at the ledger until an adventurer is created
-    status: pending
+    status: completed
   - id: server-auth
     content: Add the Node API, SQLite, argon2id sessions, signup, and login
-    status: pending
+    status: completed
   - id: hard-mode
     content: Add hard difficulty and send a new adventurer straight into the harder run
     status: pending

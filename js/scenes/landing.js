@@ -53,11 +53,22 @@ export function mount(root, ctx) {
   const story = el('div', 'story landing');
   story.append(el('h1', 'landing-title', landing.title));
   for (const line of landing.lines) story.append(el('p', 'landing-line', line));
+
+  const returnLink = el('button', 'link-button landing-return', landing.returnLink);
+  returnLink.type = 'button';
+  const returnWrap = el('p', 'landing-return-wrap');
+  returnWrap.append(returnLink);
+  story.append(returnWrap);
   root.append(story);
 
   const letters = [...story.querySelectorAll('em')];
   let progress = 0;
   let finished = false;
+
+  lc.on(returnLink, 'click', () => {
+    if (finished) return;
+    ctx.go('ledger');
+  });
 
   for (const letter of letters) {
     letter.classList.add('letter');

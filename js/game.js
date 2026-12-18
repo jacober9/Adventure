@@ -4,6 +4,7 @@
 // `kind` ('story' | 'challenge') and `hud` (false to hide the HUD). Modules live in
 // js/scenes/<id>.js. A scene id with no module gets a placeholder.
 
+import { me } from './api.js';
 import { difficulty, XP_REWARD } from './difficulty.js';
 import { createScene, setStage, smokeTransition } from './shell.js';
 import { setHearts, setName, setXp, showHud } from './hud.js';
@@ -40,6 +41,9 @@ const state = {
   baseXp: 0, // saved with the adventurer, set after login
   name: 'You',
   sceneId: null,
+  /** After a normal clear, the ledger opens in create mode until signup finishes. */
+  pendingSignup: false,
+  hardCleared: false,
 };
 
 let current = null; // { id, module }
@@ -116,6 +120,9 @@ function makeContext(id, token, ready) {
     difficultyName: state.difficultyName,
     difficulty: config(),
     name: state.name,
+    get pendingSignup() {
+      return state.pendingSignup;
+    },
     /** Resolves when the smoke has cleared. Start timers after this. */
     ready,
     get health() {
@@ -220,11 +227,34 @@ export function startRun(difficultyName = 'normal', sceneId = DEATH_SCENE) {
   return go(sceneId);
 }
 
-/** Set once the adventurer exists or has logged in. */
-export function setAdventurer({ name, xp = 0 }) {
+/** Apply a server adventurer payload to the HUD and run state. */
+export function setAdventurer({ name, xp = 0, hardCleared = false }) {
   state.name = name;
   state.baseXp = xp;
+  state.runXp = 0;
+  state.hardCleared = Boolean(hardCleared);
+  state.pendingSignup = false;
   syncHud();
+}
+
+/** XP earned in this run, ready to bank on signup. */
+export function pendingXp() {
+  return state.baseXp + state.runXp;
+}
+
+/** Mark that the player may create an adventurer (first clear). */
+export function markPendingSignup() {
+  state.pendingSignup = true;
+}
+
+/**
+ * After signup or login: adopt the server adventurer and clear the mid-run save
+ * so a refresh does not drop them back into the ledger.
+ */
+export function finishAuth(adventurer) {
+  setAdventurer(adventurer);
+  clearSavedRun();
+  return adventurer;
 }
 
 export function getState() {
@@ -233,6 +263,13 @@ export function getState() {
 
 /** Mount the first scene without smoke: the saved scene on refresh, otherwise the landing. */
 export async function boot() {
+  try {
+    const session = await me();
+    if (session) setAdventurer(session);
+  } catch {
+    // API down: play without a session; signup will surface the error.
+  }
+
   let id = 'landing';
   const saved = load();
   if (saved) {
@@ -240,6 +277,7 @@ export async function boot() {
     state.health = saved.health;
     state.runXp = saved.runXp;
     id = saved.scene;
+    if (id === 'ledger' || id === 'epilogue') state.pendingSignup = true;
   }
 
   if (import.meta.env.DEV) {
@@ -250,7 +288,10 @@ export async function boot() {
       state.difficultyName = level;
       state.health = maxHealth();
     }
-    if (scene && SCENE_ORDER.includes(scene)) id = scene;
+    if (scene && SCENE_ORDER.includes(scene)) {
+      id = scene;
+      if (scene === 'ledger' || scene === 'epilogue') state.pendingSignup = true;
+    }
   }
 
   generation += 1;

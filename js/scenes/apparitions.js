@@ -1,11 +1,14 @@
 import { apparitions as apparitionsCopy } from '../copy.js';
 import { createLifecycle, el, failWith, readPages, showLine } from '../scene-kit.js';
 import { shuffle } from '../util.js';
+import { createFogFigures } from '../fog-figures.js';
+import { startCaveWhispers } from '../audio.js';
 import { pickWords } from '../words.js';
 
 export const kind = 'challenge';
 
 let lc = null;
+let whispers = null;
 
 export function mount(root, ctx) {
   lc = createLifecycle();
@@ -33,6 +36,10 @@ async function run(root, ctx, copy) {
   hold.append(el('span', 'hold-bar'));
   arena.append(roundLabel, column, hold);
   root.append(arena);
+  // Pale shapes forming and fading at the edge of the dark, and the wind that whispers
+  // louder as they take shape and falls back to plain wind as they fade.
+  whispers = startCaveWhispers();
+  createFogFigures(arena, lc, { onPresence: (presence) => whispers?.setPresence(presence) });
 
   const used = new Set();
   const rounds = cfg.words.length;
@@ -143,6 +150,8 @@ async function run(root, ctx, copy) {
 }
 
 export function unmount() {
+  whispers?.stop();
+  whispers = null;
   lc?.dispose();
   lc = null;
 }

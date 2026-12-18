@@ -217,6 +217,97 @@
   color: var(--parchment);
 }
 
+/* Ledger: cave bookkeeping, underlined fields, not a settings form */
+
+.ledger-form {
+  display: grid;
+  gap: 1.6rem;
+  margin: 2rem 0 1.2rem;
+}
+
+.ledger-field {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.ledger-label {
+  font-size: 0.95rem;
+  color: var(--quiet);
+}
+
+.ledger-input {
+  width: 100%;
+  padding: 0.35rem 0 0.45rem;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--quiet);
+  border-radius: 0;
+  color: var(--parchment);
+  caret-color: var(--parchment);
+  user-select: text;
+  transition: border-color 200ms var(--ease-smoke);
+}
+
+.ledger-input:hover,
+.ledger-input:focus {
+  border-bottom-color: var(--parchment);
+  outline: none;
+}
+
+.ledger-input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--parchment);
+}
+
+.ledger-submit {
+  justify-self: start;
+  margin-top: 0.4rem;
+}
+
+.ledger-error {
+  margin: 0;
+  color: var(--blood);
+  font-style: italic;
+}
+
+.ledger-aside {
+  margin: 0.35rem 0 0;
+  font-size: var(--text-small);
+  font-style: italic;
+}
+
+.ledger-welcome em {
+  font-style: italic;
+  color: var(--parchment);
+}
+
+.ledger-switch {
+  margin-top: 1.4rem;
+  font-size: var(--text-small);
+  color: var(--quiet);
+  border-bottom-color: transparent;
+}
+
+.ledger-switch:hover {
+  color: var(--parchment);
+  border-bottom-color: var(--quiet);
+}
+
+.landing-return-wrap {
+  margin-top: 2.4rem;
+}
+
+.landing-return {
+  font-size: var(--text-small);
+  color: var(--quiet);
+  border-bottom-color: transparent;
+}
+
+.landing-return:hover {
+  color: var(--parchment);
+  border-bottom-color: var(--quiet);
+}
+
 /* Narrow screens: this path needs a keyboard */
 
 #keyboard-note {

@@ -9,6 +9,7 @@ export const landing = {
     'But just the same… you are her only ho<em>p</em>e. Good hun<em>t</em>ing.',
   ],
   smoke: 'A cloud of smoke engulfs you… Time and space warp about you.',
+  returnLink: 'I am already an adventurer',
 };
 
 export function cliff(config, hearts) {
@@ -157,10 +158,11 @@ export function strike(config) {
     heading: 'Kill the Witch',
     rules: [
       `The screen will flash red three times. You must click the mouse button within ${seconds[0]} seconds for attack 1, then ${seconds[1]} for attack 2, then ${seconds[2]} for attack 3.`,
-      'Click too soon, and the witch will know.',
+      'Click too soon, or too late, and she stabs you. Each miss costs a heart.',
     ],
-    death: 'Too slow. The witch’s hands find you again.',
-    early: 'Too soon. The witch is waiting.',
+    death: 'The witch’s blade finds you. Your strength is gone.',
+    hurt: 'Her blade catches you. You push through the pain.',
+    early: 'Too soon. She is waiting — and her blade finds you.',
     victory: [
       {
         paragraphs: [
@@ -182,3 +184,41 @@ export function strike(config) {
     ],
   };
 }
+
+export const epilogue = {
+  pages: [
+    {
+      heading: 'Well Done, Hero',
+      paragraphs: [
+        'You are among the few exceptional souls to defeat the witch and save the princess. The princess isn’t real… but you still did it!',
+        'To proceed further, however, you will have to become a real adventurer. Create your adventurer name and choose a passcode. One you can remember, if you please — if you forget your adventurer name or passcode, then that adventurer is dead for good.',
+        'If you don’t create your adventurer now, you will have to save the princess again to get another chance.',
+      ],
+    },
+  ],
+};
+
+export const ledger = {
+  heading: 'The Adventurer’s Ledger',
+  inviteCreate: 'Write your name in the ledger, and a passcode only you will know.',
+  inviteLogin: 'Speak the name already written here, and the passcode that opens it.',
+  nameLabel: 'Adventurer name',
+  passcodeLabel: 'Passcode',
+  submitCreate: 'Become an adventurer',
+  submitLogin: 'Return to the ledger',
+  switchToLogin: 'Already written? Return',
+  switchToCreate: 'New to these pages? Begin',
+  nameHint: 'Three to twenty-four letters.',
+  passcodeHint: 'At least eight characters.',
+  errors: {
+    name: 'A name needs three to twenty-four letters, and nothing else.',
+    passcode: 'A passcode needs at least eight characters.',
+    network: 'The ledger cannot be reached. Try again in a moment.',
+  },
+  welcomeBefore: 'Ahh, we have a new adventurer. Welcome ',
+  welcomeAfter:
+    ' to the next phase. Continue to impress, and the rewards and adventure will become far more real.',
+  welcomeBackBefore: 'The ledger remembers you, ',
+  welcomeBackAfter: '. Your path continues from here.',
+  hold: 'The ledger holds your name. The harder path waits for another telling.',
+};

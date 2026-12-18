@@ -1,5 +1,6 @@
 import { fall as fallCopy } from '../copy.js';
 import { createLifecycle, el, failWith, readPages } from '../scene-kit.js';
+import { createFallBackdrop } from '../fall-backdrop.js';
 
 export const kind = 'challenge';
 
@@ -40,6 +41,8 @@ async function run(root, ctx, copy) {
   root.append(arena);
 
   let velocity = cfg.startSpeed;
+  // The wall rushes past at the player's fall speed: it speeds up and slows down with it.
+  createFallBackdrop(arena, lc, () => velocity, 0);
   const paintSpeed = () => {
     speedValue.textContent = String(Math.round(velocity));
     speed.classList.toggle('is-deadly', velocity > cfg.safeSpeed);

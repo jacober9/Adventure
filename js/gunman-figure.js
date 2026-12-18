@@ -97,56 +97,49 @@ const GRIP = [[24, 90], [40, 93], [34, 122], [19, 118]];
 const HAMMER = [[33, 70], [42, 63], [41, 74]];
 
 /**
- * Bake a silhouette with a solid dark core and a dissolving edge.
- * Outer pass is heavily blurred (unclear outline). Inset pass restores opaque shadow inside.
+ * Bake a soft solid silhouette. The core is continuous dark shadow; a blur softens the edge
+ * so the outline is already unclear before any wisps are added.
  */
-function bakeSilhouette(drawShapes, { blurPx = 18, coreScale = 0.82, pivot = [150, 240] } = {}) {
-  const margin = Math.ceil(blurPx * 3.5);
+function bakeSilhouette(drawShapes, blurPx = 10) {
+  const margin = Math.ceil(blurPx * 3);
   const w = BOX_X1 - BOX_X0 + margin * 2;
   const h = BOX_H + margin * 2;
+  const raw = document.createElement('canvas');
+  raw.width = w;
+  raw.height = h;
+  const g = raw.getContext('2d');
+  g.translate(margin - BOX_X0, margin);
 
-  const paint = (scale, alpha, blur) => {
-    const layer = document.createElement('canvas');
-    layer.width = w;
-    layer.height = h;
-    const g = layer.getContext('2d');
-    g.translate(margin - BOX_X0, margin);
-    if (scale !== 1) {
-      g.translate(pivot[0], pivot[1]);
-      g.scale(scale, scale);
-      g.translate(-pivot[0], -pivot[1]);
-    }
-    g.fillStyle = `rgba(3, 2, 2, ${alpha})`;
-    drawShapes(g);
-    if (blur > 0) {
-      const soft = document.createElement('canvas');
-      soft.width = w;
-      soft.height = h;
-      const s = soft.getContext('2d');
-      s.filter = `blur(${blur}px)`;
-      s.drawImage(layer, 0, 0);
-      return soft;
-    }
-    return layer;
-  };
+  // Near-black fill — continuous shadow, not particles.
+  g.fillStyle = 'rgb(4, 3, 3)';
+  drawShapes(g);
+  g.fill();
 
-  // Wide soft halo — this is what makes the outline unclear.
-  const halo = paint(1.06, 0.55, blurPx);
-  // Mid body, still soft.
-  const mid = paint(0.96, 0.85, blurPx * 0.55);
-  // Tight opaque core — continuous solid shadow, no particles.
-  const core = paint(coreScale, 1, Math.max(2, blurPx * 0.18));
+  // A slightly softer second pass, a hair larger, so the core stays opaque and the lip softens.
+  g.fillStyle = 'rgba(4, 3, 3, 0.55)';
+  g.save();
+  g.shadowColor = 'rgb(4, 3, 3)';
+  g.shadowBlur = 6;
+  drawShapes(g);
+  g.fill();
+  g.restore();
 
-  const out = document.createElement('canvas');
-  out.width = w;
-  out.height = h;
-  const o = out.getContext('2d');
-  o.drawImage(halo, 0, 0);
-  o.drawImage(mid, 0, 0);
-  o.drawImage(core, 0, 0);
+  const soft = document.createElement('canvas');
+  soft.width = w;
+  soft.height = h;
+  const s = soft.getContext('2d');
+  s.filter = `blur(${blurPx}px)`;
+  s.drawImage(raw, 0, 0);
+  s.filter = 'none';
+  // Pull the core back toward solid black so the blur does not wash the middle out.
+  s.globalCompositeOperation = 'source-atop';
+  s.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  s.fillRect(0, 0, w, h);
+  s.globalCompositeOperation = 'source-over';
 
   return {
-    canvas: out,
+    canvas: soft,
+    // Draw with this offset so baked pixels line up with box coordinates.
     ox: BOX_X0 - margin,
     oy: -margin,
   };
@@ -158,7 +151,7 @@ function bakeBody() {
     g.fill();
     pathPolygon(g, HANGING);
     g.fill();
-  }, { blurPx: 20, coreScale: 0.78, pivot: [150, 280] });
+  }, 12);
 }
 
 function bakeHead() {
@@ -169,7 +162,7 @@ function bakeHead() {
     g.fill();
     pathEllipse(g, 150, 84, 14, 26);
     g.fill();
-  }, { blurPx: 14, coreScale: 0.8, pivot: [150, 70] });
+  }, 9);
 }
 
 function bakeArm() {
@@ -186,21 +179,21 @@ function bakeArm() {
     g.fill();
     pathPolygon(g, HAMMER);
     g.fill();
-  }, { blurPx: 11, coreScale: 0.84, pivot: [70, 95] });
+  }, 7);
 }
 
 /** Edge-only wisps: small, faint, biased to the rim, some streaming loose. */
 function makeWisps() {
   const regions = [
-    { sample: () => samplePolygon(CROWN), center: centroid(CROWN), group: 'head', count: 140 },
-    { sample: () => sampleEllipse(150, 62, 54, 9, (-3 * Math.PI) / 180), center: [150, 62], group: 'head', count: 180 },
-    { sample: () => sampleEllipse(150, 84, 16, 28), center: [150, 84], group: 'head', count: 100 },
-    { sample: () => samplePolygon(COAT), center: centroid(COAT), group: null, count: 420 },
-    { sample: () => samplePolygon(HANGING), center: centroid(HANGING), group: null, count: 150 },
-    { sample: () => samplePolygon(RAISED), center: centroid(RAISED), group: 'arm', count: 130 },
-    { sample: () => sampleEllipse(22, 88, 11, 10), center: [22, 88], group: 'arm', count: 40 },
-    { sample: () => samplePolygon(BARREL), center: centroid(BARREL), group: 'arm', count: 50 },
-    { sample: () => samplePolygon(CYLINDER), center: centroid(CYLINDER), group: 'arm', count: 45 },
+    { sample: () => samplePolygon(CROWN), center: centroid(CROWN), group: 'head', count: 90 },
+    { sample: () => sampleEllipse(150, 62, 54, 9, (-3 * Math.PI) / 180), center: [150, 62], group: 'head', count: 120 },
+    { sample: () => sampleEllipse(150, 84, 16, 28), center: [150, 84], group: 'head', count: 70 },
+    { sample: () => samplePolygon(COAT), center: centroid(COAT), group: null, count: 280 },
+    { sample: () => samplePolygon(HANGING), center: centroid(HANGING), group: null, count: 100 },
+    { sample: () => samplePolygon(RAISED), center: centroid(RAISED), group: 'arm', count: 90 },
+    { sample: () => sampleEllipse(22, 88, 11, 10), center: [22, 88], group: 'arm', count: 30 },
+    { sample: () => samplePolygon(BARREL), center: centroid(BARREL), group: 'arm', count: 40 },
+    { sample: () => samplePolygon(CYLINDER), center: centroid(CYLINDER), group: 'arm', count: 35 },
   ];
 
   const wisps = [];
@@ -209,29 +202,29 @@ function makeWisps() {
     for (let i = 0; i < region.count; i += 1) {
       let [x, y] = region.sample();
       const len = Math.hypot(x - cx, y - cy) || 1;
-      // Push past the outline so the fringe hangs outside the solid core and breaks the hard edge.
-      const push = between(6, 18);
-      x += ((x - cx) / len) * push + gauss() * 4;
-      y += ((y - cy) / len) * push + gauss() * 4;
+      // Push onto / past the outline so the fringe hangs outside the solid core.
+      const push = between(2, 11);
+      x += ((x - cx) / len) * push + gauss() * 2.5;
+      y += ((y - cy) / len) * push + gauss() * 2.5;
 
-      const loose = Math.random() < 0.7;
+      const loose = Math.random() < 0.55;
       const hem = loose && y > 400;
       wisps.push({
         x,
         y,
-        radius: between(2.5, 7),
-        alpha: between(0.05, 0.14),
+        radius: between(2.2, 5.5),
+        alpha: between(0.045, 0.12),
         group: region.group,
-        amp: between(1.5, 5.5),
+        amp: between(1.2, 4.5),
         rateX: between(0.25, 0.7),
         rateY: between(0.2, 0.6),
         phaseX: Math.random() * Math.PI * 2,
         phaseY: Math.random() * Math.PI * 2,
         loose,
         cycle: Math.random(),
-        speed: between(0.05, 0.14),
-        driftX: between(-22, 22) + (x - cx) * 0.25,
-        driftY: hem ? between(12, 40) : -between(16, 50),
+        speed: between(0.05, 0.12),
+        driftX: between(-18, 18) + (x - cx) * 0.2,
+        driftY: hem ? between(10, 34) : -between(14, 42),
       });
     }
   }
@@ -330,7 +323,7 @@ export function createGunman(lc) {
       ctx.rotate(angle);
       ctx.translate(-pivot[0], -pivot[1]);
     }
-    ctx.globalAlpha = 0.88;
+    ctx.globalAlpha = 0.92;
     ctx.drawImage(layer.canvas, layer.ox, layer.oy);
     ctx.restore();
   }

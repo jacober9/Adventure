@@ -291,6 +291,8 @@ export function createGunman(lc) {
   const eyeGlow = makeEyeSprite();
 
   let dirty = true;
+  let lastW = 0;
+  let lastH = 0;
   lc.on(window, 'resize', () => {
     dirty = true;
   });
@@ -301,6 +303,8 @@ export function createGunman(lc) {
     const boxH = body.clientHeight;
     if (!boxW || !boxH) return;
     dirty = false;
+    lastW = boxW;
+    lastH = boxH;
     const unit = boxW / BOX_W;
     canvas.width = Math.max(1, Math.round(boxW * (1 + PAD * 2) * dpr));
     canvas.height = Math.max(1, Math.round(boxH * (1 + PAD * 2) * dpr));
@@ -333,7 +337,7 @@ export function createGunman(lc) {
     last = now;
     clock += dt * motion;
     kick *= Math.exp(-dt * 7);
-    if (dirty) resize();
+    if (dirty || body.clientWidth !== lastW || body.clientHeight !== lastH) resize();
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);

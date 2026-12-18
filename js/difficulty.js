@@ -56,12 +56,21 @@ const HARD_KEYBOARD = {
 export const difficulty = {
   normal: {
     keyboard: NORMAL_KEYBOARD,
-    touch: {},
+    // Touch compensates for thumb travel on the flick stick and mobile touch latency.
+    touch: {
+      cliff: { windows: [660, 600, 540, 500, 470, 450] },
+      fall: { ...NORMAL_KEYBOARD.fall, countdownMs: 840 },
+      strike: { windows: [310, 260, 235] },
+    },
   },
 
   hard: {
     keyboard: HARD_KEYBOARD,
-    touch: {},
+    touch: {
+      cliff: { windows: [420, 380, 340, 310, 285, 270, 260] },
+      fall: { ...HARD_KEYBOARD.fall, countdownMs: 770 },
+      strike: { windows: [245, 215, 185] },
+    },
   },
 };
 

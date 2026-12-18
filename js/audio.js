@@ -51,11 +51,19 @@ function getAudio() {
 }
 
 // Browsers only allow sound after the player has interacted with the page.
+// Mobile Safari also uses 'interrupted' after app switches and unlocks reliably on touchend/click.
+function resumeIfNeeded(a) {
+  if (a && a.context.state !== 'running') {
+    a.context.resume().catch(() => {});
+  }
+}
+
 function unlock() {
-  const a = getAudio();
-  if (a && a.context.state === 'suspended') a.context.resume();
+  resumeIfNeeded(getAudio());
 }
 window.addEventListener('pointerdown', unlock, { passive: true });
+window.addEventListener('touchend', unlock, { passive: true });
+window.addEventListener('click', unlock, { passive: true });
 window.addEventListener('keydown', unlock, { passive: true });
 
 // A burst of filtered noise. The filter can sweep from `frequency` to `endFrequency`.
@@ -100,7 +108,7 @@ function boom(a, { start, from, to, sweep, peak, decay }) {
 export function playGunshot() {
   const a = getAudio();
   if (!a) return;
-  if (a.context.state === 'suspended') a.context.resume();
+  resumeIfNeeded(a);
 
   const t = a.context.currentTime;
 
@@ -174,7 +182,7 @@ export function startCaveWhispers() {
   const a = getAudio();
   if (!a) return null;
   const { context } = a;
-  if (context.state === 'suspended') context.resume();
+  resumeIfNeeded(a);
 
   const now = context.currentTime;
   const nodes = []; // everything with a start(), so stop() can end it
@@ -577,7 +585,7 @@ function scream(a, room, volume) {
 export function startMazeScreams({ volume = 0.18, firstInMs = 7000 } = {}) {
   const a = getAudio();
   if (!a) return null;
-  if (a.context.state === 'suspended') a.context.resume();
+  resumeIfNeeded(a);
 
   const room = a.context.createConvolver();
   room.buffer = makeRoom(a.context, 4);
@@ -810,7 +818,7 @@ function cackle(a, room, volume) {
 export function startWitchLaughter({ volume = 0.2, firstInMs = 5000 } = {}) {
   const a = getAudio();
   if (!a) return null;
-  if (a.context.state === 'suspended') a.context.resume();
+  resumeIfNeeded(a);
 
   const room = a.context.createConvolver();
   room.buffer = makeRoom(a.context, 3);

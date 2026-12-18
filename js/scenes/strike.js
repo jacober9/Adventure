@@ -48,7 +48,9 @@ async function run(root, ctx, copy) {
   let over = false;
 
   lc.on(window, 'pointerdown', (event) => {
-    if (over || event.button !== 0 || !settle) return;
+    if (over || !event.isPrimary || event.button !== 0 || !settle) return;
+    if (event.target?.closest?.('#hud, .dev-skip')) return;
+    if (ctx.inputMode === 'touch') event.preventDefault();
     if (phase === 'waiting') {
       settle('early');
     } else if (phase === 'lit') {

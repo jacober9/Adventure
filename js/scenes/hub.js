@@ -70,6 +70,9 @@ export async function showHub(root, lc, { adventurer: initial } = {}) {
   form.noValidate = true;
   const emailField = field(copy.hub.emailLabel, 'email', 'email', {
     autocomplete: 'email',
+    autocorrect: 'off',
+    autocapitalize: 'none',
+    enterkeyhint: 'send',
     value: adventurer.recoveryEmail || '',
   });
   const error = el('p', 'ledger-error quiet');

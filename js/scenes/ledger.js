@@ -29,9 +29,15 @@ export function mount(root, ctx) {
   run(root, ctx);
 }
 
-function focusField(node, inputMode) {
-  // Touch: allow scroll so the caret can sit above the soft keyboard.
-  node.focus({ preventScroll: inputMode !== 'touch' });
+function focusField(node, inputMode, { onError = false } = {}) {
+  if (inputMode === 'touch') {
+    // Avoid popping the soft keyboard on initial scene mount; scroll to the field on validation error.
+    if (!onError) return;
+    node.focus({ preventScroll: false });
+    node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return;
+  }
+  node.focus({ preventScroll: true });
 }
 
 async function run(root, ctx) {
@@ -67,11 +73,15 @@ async function run(root, ctx) {
 
   const nameField = field(copy.nameLabel, 'text', 'name', {
     autocomplete: 'username',
+    autocorrect: 'off',
+    autocapitalize: 'none',
+    enterkeyhint: 'next',
     maxlength: 24,
     spellcheck: false,
   });
   const passField = field(copy.passcodeLabel, 'password', 'passcode', {
     autocomplete: 'current-password',
+    enterkeyhint: 'go',
     minlength: PASSCODE_MIN,
   });
 
@@ -89,10 +99,12 @@ async function run(root, ctx) {
   const forgotSwitch = el('button', 'link-button ledger-switch quiet', copy.switchToForgot);
   forgotSwitch.type = 'button';
 
+  const switches = el('div', 'ledger-switches');
+  switches.append(switcher, forgotSwitch);
+
   form.append(nameField.row, passField.row, error, note, submit);
   wrap.append(form);
-  wrap.append(switcher);
-  wrap.append(forgotSwitch);
+  wrap.append(switches);
   wrap.append(el('p', 'ledger-aside quiet', copy.nameHint));
   const passHint = el('p', 'ledger-aside quiet', copy.passcodeHint);
   wrap.append(passHint);
@@ -155,12 +167,12 @@ async function run(root, ctx) {
 
       if (!NAME_RE.test(name)) {
         showError(error, copy.errors.name);
-        focusField(nameField.input, ctx.inputMode);
+        focusField(nameField.input, ctx.inputMode, { onError: true });
         return;
       }
       if (mode !== 'forgot' && passcode.length < PASSCODE_MIN) {
         showError(error, copy.errors.passcode);
-        focusField(passField.input, ctx.inputMode);
+        focusField(passField.input, ctx.inputMode, { onError: true });
         return;
       }
 
@@ -191,7 +203,7 @@ async function run(root, ctx) {
         submit.disabled = false;
         switcher.disabled = false;
         forgotSwitch.disabled = false;
-        focusField((mode === 'forgot' ? nameField : passField).input, ctx.inputMode);
+        focusField((mode === 'forgot' ? nameField : passField).input, ctx.inputMode, { onError: true });
       }
     });
   });

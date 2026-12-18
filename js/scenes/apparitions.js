@@ -12,7 +12,7 @@ let whispers = null;
 
 export function mount(root, ctx) {
   lc = createLifecycle();
-  run(root, ctx, apparitionsCopy(ctx.difficulty.apparitions));
+  run(root, ctx, apparitionsCopy(ctx.difficulty.apparitions, ctx.inputMode));
 }
 
 async function run(root, ctx, copy) {
@@ -59,7 +59,8 @@ async function run(root, ctx, copy) {
         return item;
       }),
     );
-    column.className = 'ghost-column is-showing';
+    const dense = words.length >= 9 ? ' is-dense' : '';
+    column.className = `ghost-column is-showing${dense}`;
     hold.style.setProperty('--hold', `${showMs}ms`);
     hold.classList.remove('is-running');
     void hold.getBoundingClientRect();
@@ -84,17 +85,17 @@ async function run(root, ctx, copy) {
         return button;
       }),
     );
-    column.className = 'ghost-column is-returning';
+    column.className = `ghost-column is-returning${dense}`;
 
     return new Promise((resolve) => {
       const local = new AbortController(); // this attempt's clicks only
       lc.signal.addEventListener('abort', () => local.abort(), { once: true });
       let next = 0;
 
+      // Use click rather than pointerdown so touch-scrolling a tall word list never triggers a wrong pick.
       column.addEventListener(
-        'pointerdown',
+        'click',
         (event) => {
-          if (event.button !== 0) return;
           const button = event.target.closest('.ghost-choice');
           if (!button || button.classList.contains('is-found') || next >= words.length) return;
 

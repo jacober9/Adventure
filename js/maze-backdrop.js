@@ -17,12 +17,13 @@ function layoutOpenings(width, height) {
   return angles.map((degrees) => {
     const a = ((degrees + between(-4, 4)) * Math.PI) / 180;
     const near = Math.abs(Math.sin(a)); // 0 straight ahead (far), 1 off to the side (close)
-    const h = height * (0.27 + near * 0.2) * between(0.92, 1.08);
+    const refH = Math.min(height, width * 1.35);
+    const h = refH * (0.27 + near * 0.2) * between(0.92, 1.08);
     return {
       x: width * (0.5 + 0.4 * Math.sin(a)),
       baseY: height * (0.7 - (1 - near) * 0.09) + between(-6, 6),
       h,
-      w: h * between(0.36, 0.5),
+      w: Math.min(h * between(0.36, 0.5), width * 0.23),
       near,
       lean: between(-0.06, 0.06),
     };
@@ -251,7 +252,7 @@ export function createMazeBackdrop(arena, lc) {
     last = now;
     clock += dt * motion;
 
-    if (dirty || !ready) {
+    if (dirty || !ready || arena.clientWidth !== width || arena.clientHeight !== height) {
       dirty = false;
       ready = build();
     }

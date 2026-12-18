@@ -11,7 +11,7 @@ let laughter = null;
 
 export function mount(root, ctx) {
   lc = createLifecycle();
-  run(root, ctx, regainCopy(ctx.difficulty.regain));
+  run(root, ctx, regainCopy(ctx.difficulty.regain, ctx.inputMode));
 }
 
 async function run(root, ctx, copy) {
@@ -84,10 +84,10 @@ async function run(root, ctx, copy) {
       let found = 0;
       const local = new AbortController(); // this round's clicks only
       lc.signal.addEventListener('abort', () => local.abort(), { once: true });
+      // Use click rather than pointerdown so touch-scrolling the grid never triggers a wrong pick.
       grid.addEventListener(
-        'pointerdown',
+        'click',
         (event) => {
-          if (event.button !== 0) return;
           const button = event.target.closest('.regain-choice');
           if (!button || found >= count) return;
           if (button.classList.contains('is-found') || button.classList.contains('is-wrong')) return;

@@ -134,10 +134,15 @@ nameBtn.addEventListener('focus', () => {
 identity.addEventListener('focusout', (event) => {
   if (!identity.contains(event.relatedTarget)) scheduleClose();
 });
-nameBtn.addEventListener('click', () => {
+nameBtn.addEventListener('click', (event) => {
   if (!isTouchMode()) return;
+  event.stopPropagation();
   if (identity.classList.contains('is-open')) closeMenu();
   else openMenu();
+});
+document.addEventListener('pointerdown', (event) => {
+  if (!identity.classList.contains('is-open')) return;
+  if (!identity.contains(event.target)) closeMenu();
 });
 nameBtn.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
@@ -180,6 +185,7 @@ export function setXp(xp) {
 
 export function showHud(visible) {
   root.hidden = !visible;
+  document.documentElement.classList.toggle('has-hud', Boolean(visible));
   if (!visible) closeMenu();
 }
 

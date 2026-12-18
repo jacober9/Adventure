@@ -65,7 +65,8 @@ export function fall(config, mode = 'keyboard') {
   };
 }
 
-export function gather(config) {
+export function gather(config, mode = 'keyboard') {
+  const act = mode === 'touch' ? 'tap' : 'click';
   return {
     heading: 'The Cave Entrance',
     story: [
@@ -74,7 +75,7 @@ export function gather(config) {
     ],
     rules: [
       'Collect sticks, sap and vines from the trees while avoiding the deadly miasma.',
-      `The numbers 1 to 20 appear in random positions on the screen. You have ${config.seconds} seconds to click the number shown in large red script at the bottom. Each time you select a number, all the numbers change places again. Select ${config.count} numbers before the time is up.`,
+      `The numbers 1 to 20 appear in random positions on the screen. You have ${config.seconds} seconds to ${act} the number shown in large red script at the bottom. Each time you select a number, all the numbers change places again. Select ${config.count} numbers before the time is up.`,
       'Every number you are short when the time runs out costs you a heart.',
     ],
     death: 'The miasma finds you.',
@@ -83,7 +84,8 @@ export function gather(config) {
   };
 }
 
-export function apparitions(config) {
+export function apparitions(config, mode = 'keyboard') {
+  const Act = mode === 'touch' ? 'Tap' : 'Click';
   return {
     heading: 'Inside the Cave',
     story: [
@@ -93,16 +95,17 @@ export function apparitions(config) {
     ],
     rules: [
       'You must make it deeper into the cave without brushing against any apparitions. To do so you must memorize their positions when they appear.',
-      `${config.words[0]} words will appear on the screen. Memorize their exact order. They will then disappear and reappear in a mixed up order. Click on the words in their original order, from top to bottom.`,
+      `${config.words[0]} words will appear on the screen. Memorize their exact order. They will then disappear and reappear in a mixed up order. ${Act} the words in their original order, from top to bottom.`,
       `Then do it again with ${config.words.slice(1).map((n) => `${n} words`).join(', then ')}.`,
-      'Click the wrong word and you brush against an apparition. It burns, and costs you a heart, but you push on.',
+      `${Act} the wrong word and you brush against an apparition. It burns, and costs you a heart, but you push on.`,
     ],
     hurt: 'You brush against an apparition, and the burning is terrible. You grit your teeth and push on.',
     death: 'You brush against an apparition. The burning does not stop.',
   };
 }
 
-export function maze(config) {
+export function maze(config, mode = 'keyboard') {
+  const act = mode === 'touch' ? 'tap' : 'click';
   return {
     heading: 'The Maze in the Cave Depths',
     story: [
@@ -110,7 +113,7 @@ export function maze(config) {
       'There is no time to test the different passages. To save the princess you must choose the correct path through the maze. You must use observation to determine the most worn path through the cavern.',
     ],
     rules: [
-      `Words appear on the screen, from 5 to 12 characters long. The numbers 5 to 12 appear at the bottom. Count the characters in each word and click the matching number. You have ${config.seconds} seconds to correctly identify the length of ${config.words} words.`,
+      `Words appear on the screen, from 5 to 12 characters long. The numbers 5 to 12 appear at the bottom. Count the characters in each word and ${act} the matching number. You have ${config.seconds} seconds to correctly identify the length of ${config.words} words.`,
       'A wrong length costs you 5 seconds. When time runs out, every word you have not accounted for costs you a heart.',
     ],
     death: 'You choose wrongly, and the screams fall silent.',

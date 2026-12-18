@@ -12,19 +12,28 @@ let lc = null;
 
 export function mount(root, ctx) {
   lc = createLifecycle();
-  run(root, ctx, gatherCopy(ctx.difficulty.gather));
+  run(root, ctx, gatherCopy(ctx.difficulty.gather, ctx.inputMode));
 }
 
-/** 20 positions, one per cell of a 5x4 grid, each nudged so the cave looks scattered. */
-function scatter() {
+/** 20 positions, one per cell of a grid, nudged so the cave looks scattered without colliding. */
+function scatter(arena, isTouch) {
+  const portrait = arena.clientWidth < arena.clientHeight;
+  const cols = isTouch && portrait ? ROWS : COLUMNS;
+  const rows = isTouch && portrait ? COLUMNS : ROWS;
+  const xMin = isTouch ? 10 : 8;
+  const xSpan = isTouch ? 80 : 84;
+  const yMin = isTouch ? (portrait ? 13 : 16) : 12;
+  const ySpan = isTouch ? (portrait ? 60 : 54) : 62;
+  const jitter = isTouch ? (portrait ? 0.14 : 0.18) : 0.3;
+
   const cells = [];
-  for (let row = 0; row < ROWS; row += 1) {
-    for (let col = 0; col < COLUMNS; col += 1) {
-      const cellW = 84 / COLUMNS;
-      const cellH = 62 / ROWS;
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const cellW = xSpan / cols;
+      const cellH = ySpan / rows;
       cells.push({
-        x: 8 + cellW * (col + 0.5) + rand(-0.3, 0.3) * cellW,
-        y: 12 + cellH * (row + 0.5) + rand(-0.3, 0.3) * cellH,
+        x: xMin + cellW * (col + 0.5) + rand(-jitter, jitter) * cellW,
+        y: yMin + cellH * (row + 0.5) + rand(-jitter, jitter) * cellH,
       });
     }
   }
@@ -63,8 +72,10 @@ async function run(root, ctx, copy) {
   let found = 0;
   let over = false;
 
+  const isTouch = ctx.inputMode === 'touch';
+
   const reshuffle = () => {
-    const spots = scatter();
+    const spots = scatter(arena, isTouch);
     buttons.forEach((button, index) => {
       button.style.left = `${spots[index].x}%`;
       button.style.top = `${spots[index].y}%`;
@@ -95,9 +106,10 @@ async function run(root, ctx, copy) {
   });
 
   lc.on(arena, 'pointerdown', (event) => {
-    if (over || event.button !== 0) return;
+    if (over || !event.isPrimary || event.button !== 0) return;
     const button = event.target.closest('.gather-number');
     if (!button) return;
+    if (isTouch) event.preventDefault();
 
     if (Number(button.dataset.value) !== wanted) {
       flinch(button); // a wrong click does not count

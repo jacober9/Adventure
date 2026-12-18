@@ -30,5 +30,23 @@ export function chooseInputMode(savedMode) {
 
 /** Toggle `input-touch` on <html> so CSS can scope phone rules. */
 export function applyInputClass(mode) {
-  document.documentElement.classList.toggle('input-touch', mode === 'touch');
+  const isTouch = mode === 'touch';
+  document.documentElement.classList.toggle('input-touch', isTouch);
+  if (isTouch) syncVisualViewport();
+}
+
+let viewportBound = false;
+
+/** Keep `--vvh` synced to the visual viewport so mobile URL bars and soft keyboards never cover the UI. */
+function syncVisualViewport() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const update = () => {
+    document.documentElement.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+  };
+  update();
+  if (viewportBound) return;
+  viewportBound = true;
+  vv.addEventListener('resize', update);
+  window.addEventListener('orientationchange', update);
 }

@@ -14,7 +14,7 @@ let screams = null;
 
 export function mount(root, ctx) {
   lc = createLifecycle();
-  run(root, ctx, mazeCopy(ctx.difficulty.maze));
+  run(root, ctx, mazeCopy(ctx.difficulty.maze, ctx.inputMode));
 }
 
 async function run(root, ctx, copy) {
@@ -76,9 +76,10 @@ async function run(root, ctx, copy) {
   });
 
   lc.on(row, 'pointerdown', (event) => {
-    if (over || event.button !== 0) return;
+    if (over || !event.isPrimary || event.button !== 0) return;
     const button = event.target.closest('.maze-number');
     if (!button) return;
+    if (ctx.inputMode === 'touch') event.preventDefault();
 
     if (Number(button.dataset.value) !== answer) {
       flinch(button);

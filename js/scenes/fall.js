@@ -65,12 +65,17 @@ async function run(root, ctx, copy) {
     const grab = el('button', 'touch-grab', 'Grab');
     grab.type = 'button';
     arena.append(grab);
+    const unpress = () => grab.classList.remove('is-pressed');
     // pointerdown only — a click handler would count the same tap twice.
     lc.on(grab, 'pointerdown', (event) => {
-      if (event.button !== 0) return;
+      if (!event.isPrimary || event.button !== 0) return;
       event.preventDefault();
+      grab.classList.add('is-pressed');
       active?.press(performance.now());
     });
+    lc.on(grab, 'pointerup', unpress);
+    lc.on(grab, 'pointercancel', unpress);
+    lc.on(grab, 'pointerleave', unpress);
   }
 
   /** One branch: the number runs 100 -> 0. Resolves with how much speed changed. */

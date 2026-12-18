@@ -118,9 +118,34 @@ export function mount(root, ctx) {
     ctx.next();
   };
 
+  const findNearLetter = (clientX, clientY) => {
+    const maxDist = 26;
+    let best = null;
+    let bestDist = maxDist;
+    for (const candidate of letters) {
+      if (candidate.classList.contains('is-taken')) continue;
+      const rect = candidate.getBoundingClientRect();
+      const dx = Math.max(rect.left - clientX, 0, clientX - rect.right);
+      const dy = Math.max(rect.top - clientY, 0, clientY - rect.bottom);
+      const dist = Math.hypot(dx, dy);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = candidate;
+      }
+    }
+    return best;
+  };
+
   lc.on(story, 'click', (event) => {
     const letter = event.target.closest('.letter');
-    if (letter) choose(letter);
+    if (letter) {
+      choose(letter);
+      return;
+    }
+    if (ctx.inputMode === 'touch' && event.target.closest('.landing-line')) {
+      const near = findNearLetter(event.clientX, event.clientY);
+      if (near) choose(near);
+    }
   });
   lc.on(story, 'keydown', (event) => {
     const letter = event.target.closest?.('.letter');

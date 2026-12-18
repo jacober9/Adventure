@@ -329,6 +329,7 @@
   border-radius: 0;
   color: var(--parchment);
   caret-color: var(--parchment);
+  -webkit-user-select: text;
   user-select: text;
   transition: border-color 200ms var(--ease-smoke);
 }
@@ -366,8 +367,15 @@
   color: var(--parchment);
 }
 
-.ledger-switch {
+.ledger-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1.6rem;
   margin-top: 1.4rem;
+}
+
+.ledger-switch {
+  margin-top: 0;
   font-size: var(--text-small);
   color: var(--quiet);
   border-bottom-color: transparent;

@@ -100,6 +100,7 @@ export function createMiasmaBackdrop(arena, lc) {
   let last = performance.now();
 
   function draw(now) {
+    if (arena.clientWidth !== width || arena.clientHeight !== height) resize();
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     clock += dt * motion;

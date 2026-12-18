@@ -134,8 +134,8 @@ const VOWELS = [
 ];
 
 // Overall loudness of the cave sound: quiet with no apparition, a little louder at the peak.
-const LEVEL_IDLE = 0.1;
-const LEVEL_PEAK = 0.25;
+const LEVEL_IDLE = 0.05;
+const LEVEL_PEAK = 0.125;
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
@@ -621,82 +621,121 @@ export function startMazeScreams({ volume = 0.18, firstInMs = 7000 } = {}) {
 // ---------------------------------------------------------------------------------------
 
 /**
- * One laugh: a low, breathy, drawn-out "ha... ha... ha-ha-ha" with a lilt in it. Each "ha" is its
- * own breath, a puff of air and a short voiced sigh that falls, with silence between. It starts
- * slow and deliberate, quickens, then lets go in a long dark exhale that growls at the bottom.
+ * One laugh from a young, cruel witch: clear, staccato "ha... ha... ha-ha-ha!" with a teasing
+ * upward smirk, a bright mocking arc, and a velvety falling "hah..." echoed through a dark cave.
  */
 function cackle(a, room, volume) {
   const { context } = a;
   const t = context.currentTime + 0.05;
 
-  const tonic = rand(200, 240); // low and smoky
+  // Young female alto/mezzo-soprano register: alluring when low, sharp and cruel when lifted.
+  const tonic = rand(295, 340);
   const hz = (semis) => tonic * 2 ** (semis / 12);
 
-  // The "ha"s. Slow at first, then they tumble over one another; a lilt rides over the run,
-  // rising toward the middle and sinking toward the end.
-  const count = Math.floor(rand(6, 9));
-  const spacings = [];
-  for (let i = 0; i < count; i += 1) {
-    const slow = 0.34 - 0.16 * Math.min(1, i / (count * 0.6)); // 0.34s apart, closing to 0.18s
-    spacings.push(slow * rand(0.88, 1.12));
-  }
+  // Staccato laugh phrasing with real silent gaps between each "ha" so it never blurs into wind.
+  const burstCount = Math.floor(rand(4, 6));
   const syllables = [];
   let at = t;
-  for (let i = 0; i < count; i += 1) {
-    const progress = i / (count - 1);
-    const lilt = 5 * Math.sin(progress * Math.PI * 0.9) - 2.5 * progress + (i % 2 === 0 ? 0.8 : -0.4);
+
+  // Opening tease: two deliberate, sultry chuckles.
+  for (const note of [0, 1.5]) {
     syllables.push({
       start: at,
-      semis: lilt + rand(-0.4, 0.4),
-      strength: 0.55 + 0.45 * Math.sin(Math.min(1, progress * 1.2 + 0.1) * Math.PI * 0.85),
-      open: i < 2 ? 0.7 : 1, // the first couple are held back, almost chuckled
+      dur: rand(0.11, 0.135),
+      semis: note + rand(-0.25, 0.25),
+      rise: 2.8,
+      fall: -2.2,
+      strength: 0.82,
+      breathAmt: 0.1,
     });
-    at += spacings[i];
+    at += rand(0.28, 0.34);
   }
-  const finalStart = at + 0.06;
-  const finalDur = rand(1.1, 1.5);
-  const lastSemis = syllables[count - 1].semis;
+
+  // Wicked cackle cascade: quicker, higher, sharp mocking bursts arching up then dipping.
+  const arc = [4.5, 7, 8, 6, 4.5, 3];
+  for (let i = 0; i < burstCount; i += 1) {
+    const p = burstCount > 1 ? i / (burstCount - 1) : 0;
+    const dur = rand(0.085, 0.11);
+    const gap = rand(0.065, 0.095); // crisp silence between bursts = unmistakable laugh
+    syllables.push({
+      start: at,
+      dur,
+      semis: arc[i % arc.length] + rand(-0.3, 0.3),
+      rise: 3.4,
+      fall: -3.4,
+      strength: 0.9 + 0.15 * Math.sin(p * Math.PI),
+      breathAmt: 0.08,
+    });
+    at += dur + gap;
+  }
+
+  // Short dramatic pause, then a velvety, knowing falling "hah..."
+  const finalStart = at + rand(0.12, 0.17);
+  const finalDur = rand(0.55, 0.72);
   const length = finalStart + finalDur - t;
 
   const out = context.createGain();
   out.gain.value = volume;
 
-  // Near, and off to one side.
+  // Close behind you, slightly off to one side.
   const panner = context.createStereoPanner();
-  panner.pan.value = rand(-0.5, 0.5);
+  panner.pan.value = rand(-0.4, 0.4);
   out.connect(panner);
-  const distance = context.createBiquadFilter();
-  distance.type = 'lowpass';
-  distance.frequency.value = 3200;
-  panner.connect(distance);
 
+  const presence = context.createBiquadFilter();
+  presence.type = 'lowpass';
+  presence.frequency.value = 4200;
+  panner.connect(presence);
+
+  // Dry voice close enough to feel intimate.
   const dry = context.createGain();
-  dry.gain.value = 0.8;
-  distance.connect(dry);
+  dry.gain.value = 0.85;
+  presence.connect(dry);
   dry.connect(a.master);
+
+  // Heavy dark cavern reverb send for an ominous trailing presence.
   const send = context.createGain();
-  send.gain.value = 0.8;
-  distance.connect(send);
+  send.gain.value = 1.15;
+  presence.connect(send);
   send.connect(room);
 
-  const drive = context.createWaveShaper();
-  drive.curve = distortionCurve(1.8);
-  drive.oversample = '2x';
+  // Faint dark wall slapback echoing into the reverb.
+  const echo = context.createDelay(1.5);
+  echo.delayTime.value = rand(0.28, 0.38);
+  const echoTone = context.createBiquadFilter();
+  echoTone.type = 'lowpass';
+  echoTone.frequency.value = 1900;
+  const echoFeedback = context.createGain();
+  echoFeedback.gain.value = 0.32;
+  const echoLevel = context.createGain();
+  echoLevel.gain.value = 0.42;
+  presence.connect(echo);
+  echo.connect(echoTone);
+  echoTone.connect(echoFeedback);
+  echoFeedback.connect(echo);
+  echoTone.connect(echoLevel);
+  echoLevel.connect(a.master);
+  echoTone.connect(room);
+
+  // Gentle saturation so the voice has warm chest resonance without buzzing.
+  const warmth = context.createWaveShaper();
+  warmth.curve = distortionCurve(1.2);
+  warmth.oversample = '2x';
   const body = context.createBiquadFilter();
   body.type = 'highpass';
-  body.frequency.value = 150;
-  body.connect(drive);
-  drive.connect(out);
+  body.frequency.value = 190;
+  body.connect(warmth);
+  warmth.connect(out);
 
-  // The mouth: an open "ah" ("ha"), darkening toward "oh" on the last long breath.
-  const AH = [720, 1180, 2650];
-  const OH = [450, 820, 2500];
+  // Clear female "ah" formants that darken slightly toward "oh" on the final falling sigh.
+  const AH = [880, 1450, 2900];
+  const OH = [540, 980, 2600];
   const formants = [0, 1, 2].map((index) => {
     const filter = context.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.Q.value = [4, 5, 7][index];
+    filter.Q.value = [3.5, 4.5, 6][index];
     const level = context.createGain();
-    level.gain.value = [1, 0.7, 0.3][index];
+    level.gain.value = [1.15, 0.85, 0.4][index];
     filter.connect(level);
     level.connect(body);
     filter.frequency.setValueAtTime(AH[index], t);
@@ -705,111 +744,136 @@ function cackle(a, room, volume) {
     return filter;
   });
 
-  const voice = context.createGain();
-  voice.gain.setValueAtTime(0.0001, t);
-  const throat = context.createGain();
-  throat.gain.value = 0.9;
-  throat.connect(voice);
-  for (const filter of formants) voice.connect(filter);
+  // Direct vocal core (subtle lowpassed bleed) so pitch stays crystal clear over the formants.
+  const directVoice = context.createBiquadFilter();
+  directVoice.type = 'lowpass';
+  directVoice.frequency.value = 1100;
+  const directGain = context.createGain();
+  directGain.gain.value = 0.35;
+  directVoice.connect(directGain);
+  directGain.connect(body);
 
-  // Two voices, a hair apart: she sounds like more than one of her.
-  const oscillators = [-16, 19].map((cents) => {
-    const osc = context.createOscillator();
-    osc.type = 'sawtooth';
-    osc.detune.value = cents;
-    osc.connect(throat);
-    osc.start(t);
-    osc.stop(t + length + 0.6);
-    return osc;
-  });
-  for (const osc of oscillators) osc.frequency.setValueAtTime(hz(syllables[0].semis), t);
+  // Very subtle breath puff ONLY for the "h" attack — never loud enough to sound like wind.
+  const breathBus = context.createBiquadFilter();
+  breathBus.type = 'bandpass';
+  breathBus.frequency.value = 1900;
+  breathBus.Q.value = 1.0;
+  breathBus.connect(body);
 
-  // A low growl, only under the last breath, where the sweetness turns.
-  const growlOsc = context.createOscillator();
-  growlOsc.type = 'sawtooth';
-  const growl = context.createGain();
-  growl.gain.setValueAtTime(0.0001, t);
-  growlOsc.connect(growl);
-  growl.connect(voice);
-  growlOsc.start(t);
-  growlOsc.stop(t + length + 0.6);
-  const growlShake = context.createOscillator();
-  growlShake.frequency.value = 36;
-  const growlShakeDepth = context.createGain();
-  growlShakeDepth.gain.value = 0.35;
-  growlShake.connect(growlShakeDepth);
-  growlShakeDepth.connect(growl.gain);
-  growlShake.start(t);
-  growlShake.stop(t + length + 0.6);
-
-  // Breath: a puff of air at the front of every "ha". This is most of what makes it a laugh.
-  const breath = context.createGain();
-  breath.gain.setValueAtTime(0.0001, t);
   const hiss = context.createBufferSource();
   hiss.buffer = getLongNoise(context);
   hiss.loop = true;
-  const hissTone = context.createBiquadFilter();
-  hissTone.type = 'bandpass';
-  hissTone.frequency.value = 1700;
-  hissTone.Q.value = 0.7;
-  hiss.connect(hissTone);
-  hissTone.connect(breath);
-  for (const filter of formants) breath.connect(filter);
   hiss.start(t, Math.random() * 5);
-  hiss.stop(t + length + 0.6);
+  hiss.stop(t + length + 0.3);
 
-  // Only the last breath wavers.
-  const vibrato = context.createOscillator();
-  vibrato.frequency.value = rand(4.6, 5.6);
-  const vibratoDepth = context.createGain();
-  vibratoDepth.gain.setValueAtTime(0, t);
-  vibratoDepth.gain.setValueAtTime(0, finalStart);
-  vibratoDepth.gain.linearRampToValueAtTime(30, finalStart + finalDur * 0.6);
-  vibrato.connect(vibratoDepth);
-  for (const osc of oscillators) vibratoDepth.connect(osc.frequency);
-  vibrato.start(t);
-  vibrato.stop(t + length + 0.6);
+  const connectVoice = (node) => {
+    node.connect(directVoice);
+    for (const filter of formants) node.connect(filter);
+  };
 
-  // Each "ha": air, then a short voiced sigh that starts a little high and falls. Then nothing.
-  for (const syllable of syllables) {
-    const { start, semis, strength, open } = syllable;
-    const top = hz(semis + 2.2);
-    const bottom = hz(semis - 1.8);
-    for (const osc of oscillators) {
-      osc.frequency.setValueAtTime(top, start);
-      osc.frequency.exponentialRampToValueAtTime(bottom, start + 0.13);
+  /** Spawn one crisp, click-free "ha" syllable. */
+  const playSyllable = ({ start, dur, semis, rise, fall, strength, breathAmt }) => {
+    // Tiny aspirated "h" click right before the vowel opens (25–35ms only).
+    const bGain = context.createGain();
+    bGain.gain.value = 0;
+    const breathStart = Math.max(t, start - 0.015);
+    bGain.gain.setValueAtTime(0.0001, breathStart);
+    bGain.gain.linearRampToValueAtTime(breathAmt * strength, start + 0.008);
+    bGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.042);
+    hiss.connect(bGain);
+    bGain.connect(breathBus);
+
+    // Dominant voiced syllable: punchy diaphragm attack, clear downward flick, clean stop.
+    const vGain = context.createGain();
+    vGain.gain.value = 0;
+    vGain.gain.setValueAtTime(0.0001, start);
+    vGain.gain.linearRampToValueAtTime(strength, start + 0.012);
+    vGain.gain.setTargetAtTime(strength * 0.55, start + dur * 0.38, dur * 0.18);
+    vGain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    connectVoice(vGain);
+
+    const fStart = hz(semis + rise);
+    const fEnd = hz(semis + fall);
+
+    // Warm sawtooth + smooth triangle + faint fundamental sine for a real human vocal core.
+    const specs = [
+      { type: 'sawtooth', detune: -4, gain: 0.52 },
+      { type: 'triangle', detune: 4, gain: 0.65 },
+      { type: 'sine', detune: 0, gain: 0.45 },
+    ];
+    for (const spec of specs) {
+      const osc = context.createOscillator();
+      const oscGain = context.createGain();
+      osc.type = spec.type;
+      osc.detune.value = spec.detune;
+      oscGain.gain.value = spec.gain;
+      osc.frequency.setValueAtTime(fStart, start);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, start + dur);
+      osc.connect(oscGain);
+      oscGain.connect(vGain);
+      osc.start(start);
+      osc.stop(start + dur + 0.04);
     }
-    breath.gain.setValueAtTime(0.0001, start - 0.015);
-    breath.gain.linearRampToValueAtTime(0.75 * strength, start + 0.012);
-    breath.gain.setTargetAtTime(0.0001, start + 0.02, 0.028);
-    voice.gain.setValueAtTime(0.0001, start + 0.02);
-    voice.gain.linearRampToValueAtTime(strength * open, start + 0.05);
-    voice.gain.setTargetAtTime(0.0001, start + 0.06, 0.035);
-  }
+  };
 
-  // The last breath: a long, falling "haaah". The air stays, the voice sinks, the growl rises.
-  const sunk = hz(lastSemis - 10);
-  for (const osc of oscillators) {
-    osc.frequency.setValueAtTime(hz(lastSemis + 1), finalStart);
-    osc.frequency.setTargetAtTime(sunk, finalStart + 0.1, finalDur * 0.3);
+  for (const syllable of syllables) playSyllable(syllable);
+
+  // Final knowing "hah...": voiced and silky, sliding down into her sultry register.
+  const finalBreath = context.createGain();
+  finalBreath.gain.value = 0;
+  finalBreath.gain.setValueAtTime(0.0001, finalStart - 0.015);
+  finalBreath.gain.linearRampToValueAtTime(0.11, finalStart + 0.015);
+  finalBreath.gain.exponentialRampToValueAtTime(0.0001, finalStart + 0.1);
+  hiss.connect(finalBreath);
+  finalBreath.connect(breathBus);
+
+  const finalVoice = context.createGain();
+  finalVoice.gain.value = 0;
+  finalVoice.gain.setValueAtTime(0.0001, finalStart);
+  finalVoice.gain.linearRampToValueAtTime(0.88, finalStart + 0.025);
+  finalVoice.gain.setTargetAtTime(0.5, finalStart + 0.16, 0.18);
+  finalVoice.gain.exponentialRampToValueAtTime(0.0001, finalStart + finalDur);
+  connectVoice(finalVoice);
+
+  const vibrato = context.createOscillator();
+  vibrato.frequency.value = rand(5.2, 6.2);
+  const vibratoDepth = context.createGain();
+  vibratoDepth.gain.setValueAtTime(0, finalStart);
+  vibratoDepth.gain.linearRampToValueAtTime(10, finalStart + finalDur * 0.45);
+  vibratoDepth.gain.linearRampToValueAtTime(4, finalStart + finalDur);
+  vibrato.connect(vibratoDepth);
+  vibrato.start(finalStart);
+  vibrato.stop(finalStart + finalDur + 0.06);
+
+  const exhaleStart = hz(2.5);
+  const exhaleEnd = hz(-4.5);
+  const finalSpecs = [
+    { type: 'sawtooth', detune: -3.5, gain: 0.48 },
+    { type: 'triangle', detune: 3.5, gain: 0.72 },
+    { type: 'sine', detune: 0, gain: 0.45 },
+  ];
+  for (const spec of finalSpecs) {
+    const osc = context.createOscillator();
+    const oscGain = context.createGain();
+    osc.type = spec.type;
+    osc.detune.value = spec.detune;
+    oscGain.gain.value = spec.gain;
+    osc.frequency.setValueAtTime(exhaleStart, finalStart);
+    osc.frequency.exponentialRampToValueAtTime(exhaleEnd, finalStart + finalDur);
+    vibratoDepth.connect(osc.frequency);
+    osc.connect(oscGain);
+    oscGain.connect(finalVoice);
+    osc.start(finalStart);
+    osc.stop(finalStart + finalDur + 0.06);
   }
-  breath.gain.setValueAtTime(0.0001, finalStart - 0.015);
-  breath.gain.linearRampToValueAtTime(0.85, finalStart + 0.015);
-  breath.gain.setTargetAtTime(0.28, finalStart + 0.05, 0.12);
-  breath.gain.setTargetAtTime(0.0001, finalStart + finalDur * 0.78, finalDur * 0.12);
-  voice.gain.setValueAtTime(0.0001, finalStart + 0.02);
-  voice.gain.linearRampToValueAtTime(0.9, finalStart + 0.08);
-  voice.gain.setTargetAtTime(0.0001, finalStart + finalDur * 0.75, finalDur * 0.12);
-  growlOsc.frequency.setValueAtTime(hz(lastSemis - 8) / 2, t);
-  growlOsc.frequency.setTargetAtTime(hz(lastSemis - 13) / 2, finalStart + finalDur * 0.3, finalDur * 0.3);
-  growl.gain.setTargetAtTime(0.55, finalStart + finalDur * 0.35, finalDur * 0.15);
-  growl.gain.setTargetAtTime(0.0001, finalStart + finalDur * 0.78, finalDur * 0.1);
 
   window.setTimeout(() => {
     out.disconnect();
     dry.disconnect();
     send.disconnect();
-  }, (length + 7) * 1000);
+    echoLevel.disconnect();
+    echoTone.disconnect();
+  }, (length + 10) * 1000);
 }
 /**
  * Starts the witch's intermittent laughter. Returns { stop() }, or null if audio is unavailable.
@@ -821,9 +885,9 @@ export function startWitchLaughter({ volume = 0.2, firstInMs = 5000 } = {}) {
   resumeIfNeeded(a);
 
   const room = a.context.createConvolver();
-  room.buffer = makeRoom(a.context, 3);
+  room.buffer = makeRoom(a.context, 4.5);
   const roomLevel = a.context.createGain();
-  roomLevel.gain.value = 0.7;
+  roomLevel.gain.value = 0.95;
   room.connect(roomLevel);
   roomLevel.connect(a.master);
 
@@ -843,7 +907,7 @@ export function startWitchLaughter({ volume = 0.2, firstInMs = 5000 } = {}) {
     stop() {
       stopped = true;
       window.clearTimeout(timer);
-      window.setTimeout(() => roomLevel.disconnect(), 8000);
+      window.setTimeout(() => roomLevel.disconnect(), 12000);
     },
   };
 }

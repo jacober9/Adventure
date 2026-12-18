@@ -286,7 +286,7 @@
   width: 150%;
   height: 150%;
   pointer-events: none;
-  filter: blur(0.6px);
+  filter: blur(1.1px);
 }
 
 @keyframes gunman-approach {

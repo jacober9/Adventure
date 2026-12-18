@@ -1,26 +1,26 @@
 import { el } from './scene-kit.js';
 
-// The gunman: a crooked figure made of dark fog, in a long duster and a wide-brimmed hat,
-// standing in a pale haze at the middle of the arena. Nothing on him is lit except his eyes.
-// His right arm (on the left of the screen) is lifted, holding the vague shape of a revolver.
-// Unlike the cave apparitions he never fades away: he stays, and the fog keeps curling.
+// The gunman: a crooked figure of dark fog — solid shadow at the core, dissolving into
+// unclear wisps at the outline. Long duster, wide-brimmed hat, raised right arm with the
+// vague shape of a revolver. Only the eyes are lit. He never fades away; the fringe keeps curling.
 //
 // The shape is laid out in a 340 x 460 box whose x runs from -40, so the raised arm has room.
-// He is tall and thin: about three times as tall as he is wide, with arms that hang too long.
-// The muzzle of the revolver is at (-30, 80), which is 2.9% across and 17.4% down the box;
-// the flash is placed there with those percentages (see .gunman-flash in challenges.css).
+// The muzzle is at (-30, 80) → 2.9% across, 17.4% down (see .gunman-flash in challenges.css).
+//
+// Drawing: three pre-baked soft silhouettes (body / head / arm) give a continuous dark core.
+// Fine edge particles alone make the outline wispy. No large blotches through the middle.
 
 const BOX_W = 340;
+const BOX_H = 460;
 const BOX_X0 = -40;
-const PAD = 0.25; // the canvas reaches this far past the box on every side, for loose fog
+const BOX_X1 = 300;
+const PAD = 0.36;
 
 const HEAD_PIVOT = [150, 104];
 const ARM_PIVOT = [124, 102];
 
 const between = (min, max) => min + Math.random() * (max - min);
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
-
-// ---- the shape, as regions to scatter fog into ----
 
 function inPolygon(x, y, points) {
   let inside = false;
@@ -32,144 +32,237 @@ function inPolygon(x, y, points) {
   return inside;
 }
 
-function polygon(points) {
+function pathPolygon(g, points) {
+  g.beginPath();
+  g.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i += 1) g.lineTo(points[i][0], points[i][1]);
+  g.closePath();
+}
+
+function pathEllipse(g, cx, cy, rx, ry, tilt = 0) {
+  g.beginPath();
+  g.ellipse(cx, cy, rx, ry, tilt, 0, Math.PI * 2);
+}
+
+function polygonBounds(points) {
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  return () => {
-    for (;;) {
-      const x = between(x0, x1);
-      const y = between(y0, y1);
-      if (inPolygon(x, y, points)) return [x, y];
-    }
-  };
+  return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
 }
 
-function ellipse(cx, cy, rx, ry, tilt = 0) {
+function samplePolygon(points) {
+  const [x0, x1, y0, y1] = polygonBounds(points);
+  for (;;) {
+    const x = between(x0, x1);
+    const y = between(y0, y1);
+    if (inPolygon(x, y, points)) return [x, y];
+  }
+}
+
+function sampleEllipse(cx, cy, rx, ry, tilt = 0) {
   const cos = Math.cos(tilt);
   const sin = Math.sin(tilt);
-  return () => {
-    const angle = Math.random() * Math.PI * 2;
-    const r = Math.sqrt(Math.random());
-    const x = Math.cos(angle) * rx * r;
-    const y = Math.sin(angle) * ry * r;
-    return [cx + x * cos - y * sin, cy + x * sin + y * cos];
+  const angle = Math.random() * Math.PI * 2;
+  // Bias toward the rim so wisps live on the outline, not the solid middle.
+  const r = 0.55 + Math.sqrt(Math.random()) * 0.55;
+  const x = Math.cos(angle) * rx * Math.min(r, 1.05);
+  const y = Math.sin(angle) * ry * Math.min(r, 1.05);
+  return [cx + x * cos - y * sin, cy + x * sin + y * cos];
+}
+
+function centroid(points) {
+  return [
+    points.reduce((a, p) => a + p[0], 0) / points.length,
+    points.reduce((a, p) => a + p[1], 0) / points.length,
+  ];
+}
+
+// ---- body parts (solid fill + edge sampling) ----
+
+const CROWN = [[126, 62], [129, 24], [134, 16], [150, 17], [166, 16], [171, 24], [174, 62]];
+const COAT = [
+  [124, 102], [150, 94], [176, 102], [186, 114], [190, 170], [194, 300], [202, 432], [194, 452],
+  [150, 458], [106, 452], [98, 432], [106, 300], [110, 170], [114, 114],
+];
+const HANGING = [
+  [176, 104], [194, 112], [204, 150], [210, 230], [214, 330], [216, 392], [210, 412], [206, 392],
+  [203, 330], [198, 240], [194, 170], [184, 130],
+];
+const RAISED = [
+  [124, 100], [104, 92], [74, 87], [44, 82], [28, 80], [26, 94], [46, 98], [74, 104], [100, 114], [120, 124],
+];
+const BARREL = [[-30, 77], [12, 76], [12, 85], [-30, 84]];
+const CYLINDER = [[8, 70], [34, 70], [34, 93], [8, 93]];
+const GRIP = [[24, 90], [40, 93], [34, 122], [19, 118]];
+const HAMMER = [[33, 70], [42, 63], [41, 74]];
+
+/**
+ * Bake a silhouette with a solid dark core and a dissolving edge.
+ * Outer pass is heavily blurred (unclear outline). Inset pass restores opaque shadow inside.
+ */
+function bakeSilhouette(drawShapes, { blurPx = 18, coreScale = 0.82, pivot = [150, 240] } = {}) {
+  const margin = Math.ceil(blurPx * 3.5);
+  const w = BOX_X1 - BOX_X0 + margin * 2;
+  const h = BOX_H + margin * 2;
+
+  const paint = (scale, alpha, blur) => {
+    const layer = document.createElement('canvas');
+    layer.width = w;
+    layer.height = h;
+    const g = layer.getContext('2d');
+    g.translate(margin - BOX_X0, margin);
+    if (scale !== 1) {
+      g.translate(pivot[0], pivot[1]);
+      g.scale(scale, scale);
+      g.translate(-pivot[0], -pivot[1]);
+    }
+    g.fillStyle = `rgba(3, 2, 2, ${alpha})`;
+    drawShapes(g);
+    if (blur > 0) {
+      const soft = document.createElement('canvas');
+      soft.width = w;
+      soft.height = h;
+      const s = soft.getContext('2d');
+      s.filter = `blur(${blur}px)`;
+      s.drawImage(layer, 0, 0);
+      return soft;
+    }
+    return layer;
+  };
+
+  // Wide soft halo — this is what makes the outline unclear.
+  const halo = paint(1.06, 0.55, blurPx);
+  // Mid body, still soft.
+  const mid = paint(0.96, 0.85, blurPx * 0.55);
+  // Tight opaque core — continuous solid shadow, no particles.
+  const core = paint(coreScale, 1, Math.max(2, blurPx * 0.18));
+
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const o = out.getContext('2d');
+  o.drawImage(halo, 0, 0);
+  o.drawImage(mid, 0, 0);
+  o.drawImage(core, 0, 0);
+
+  return {
+    canvas: out,
+    ox: BOX_X0 - margin,
+    oy: -margin,
   };
 }
 
-/**
- * Each part: how many puffs, where they go, how big and dark they are, which part of the
- * body moves them ('head', 'arm' or none), and what share of the fog streams loose.
- */
-const PARTS = [
-  {
-    count: 130,
-    where: polygon([[126, 62], [129, 24], [134, 16], [150, 17], [166, 16], [171, 24], [174, 62]]),
-    size: [6, 10], alpha: [0.16, 0.28], group: 'head', loose: 0.15, // the crown of the hat
-  },
-  {
-    count: 220,
-    where: ellipse(150, 62, 52, 7, (-3 * Math.PI) / 180),
-    size: [5, 8], alpha: [0.18, 0.3], group: 'head', loose: 0.12, // the wide brim
-  },
-  {
-    count: 150,
-    where: ellipse(150, 84, 14, 26),
-    size: [7, 11], alpha: [0.18, 0.3], group: 'head', loose: 0.05, // the head, all shadow
-  },
-  {
-    count: 1050,
-    where: polygon([
-      [124, 102], [150, 94], [176, 102], [186, 114], [190, 170], [194, 300], [202, 432], [194, 452],
-      [150, 458], [106, 452], [98, 432], [106, 300], [110, 170], [114, 114],
-    ]),
-    size: [8, 16], alpha: [0.15, 0.25], group: null, loose: 0.3, // the long coat
-  },
-  {
-    count: 200,
-    where: polygon([
-      [176, 104], [194, 112], [204, 150], [210, 230], [214, 330], [216, 392], [210, 412], [206, 392],
-      [203, 330], [198, 240], [194, 170], [184, 130],
-    ]),
-    size: [5, 10], alpha: [0.17, 0.28], group: null, loose: 0.3, // the arm that hangs
-  },
-  {
-    count: 190,
-    where: polygon([
-      [124, 100], [104, 92], [74, 87], [44, 82], [28, 80], [26, 94], [46, 98], [74, 104], [100, 114], [120, 124],
-    ]),
-    size: [5, 9], alpha: [0.18, 0.3], group: 'arm', loose: 0.1, // the raised arm
-  },
-  {
-    count: 40,
-    where: ellipse(22, 88, 9, 8),
-    size: [4, 7], alpha: [0.2, 0.32], group: 'arm', loose: 0, // the hand
-  },
-  // The revolver: small, tight and darker, so it reads as a shape without being drawn.
-  {
-    count: 150,
-    where: polygon([[-30, 77], [12, 76], [12, 85], [-30, 84]]),
-    size: [2, 3.6], alpha: [0.35, 0.55], group: 'arm', loose: 0,
-  },
-  {
-    count: 130,
-    where: polygon([[8, 70], [34, 70], [34, 93], [8, 93]]),
-    size: [2.4, 4.2], alpha: [0.35, 0.55], group: 'arm', loose: 0,
-  },
-  {
-    count: 100,
-    where: polygon([[24, 90], [40, 93], [34, 122], [19, 118]]),
-    size: [2.4, 4.2], alpha: [0.35, 0.55], group: 'arm', loose: 0,
-  },
-  {
-    count: 30,
-    where: polygon([[33, 70], [42, 63], [41, 74]]),
-    size: [2, 3.2], alpha: [0.35, 0.55], group: 'arm', loose: 0,
-  },
-];
+function bakeBody() {
+  return bakeSilhouette((g) => {
+    pathPolygon(g, COAT);
+    g.fill();
+    pathPolygon(g, HANGING);
+    g.fill();
+  }, { blurPx: 20, coreScale: 0.78, pivot: [150, 280] });
+}
 
-function makePuffs() {
-  const puffs = [];
-  for (const part of PARTS) {
-    for (let i = 0; i < part.count; i += 1) {
-      const [x, y] = part.where();
-      const loose = Math.random() < part.loose;
+function bakeHead() {
+  return bakeSilhouette((g) => {
+    pathPolygon(g, CROWN);
+    g.fill();
+    pathEllipse(g, 150, 62, 52, 7, (-3 * Math.PI) / 180);
+    g.fill();
+    pathEllipse(g, 150, 84, 14, 26);
+    g.fill();
+  }, { blurPx: 14, coreScale: 0.8, pivot: [150, 70] });
+}
+
+function bakeArm() {
+  return bakeSilhouette((g) => {
+    pathPolygon(g, RAISED);
+    g.fill();
+    pathEllipse(g, 22, 88, 9, 8);
+    g.fill();
+    pathPolygon(g, BARREL);
+    g.fill();
+    pathPolygon(g, CYLINDER);
+    g.fill();
+    pathPolygon(g, GRIP);
+    g.fill();
+    pathPolygon(g, HAMMER);
+    g.fill();
+  }, { blurPx: 11, coreScale: 0.84, pivot: [70, 95] });
+}
+
+/** Edge-only wisps: small, faint, biased to the rim, some streaming loose. */
+function makeWisps() {
+  const regions = [
+    { sample: () => samplePolygon(CROWN), center: centroid(CROWN), group: 'head', count: 140 },
+    { sample: () => sampleEllipse(150, 62, 54, 9, (-3 * Math.PI) / 180), center: [150, 62], group: 'head', count: 180 },
+    { sample: () => sampleEllipse(150, 84, 16, 28), center: [150, 84], group: 'head', count: 100 },
+    { sample: () => samplePolygon(COAT), center: centroid(COAT), group: null, count: 420 },
+    { sample: () => samplePolygon(HANGING), center: centroid(HANGING), group: null, count: 150 },
+    { sample: () => samplePolygon(RAISED), center: centroid(RAISED), group: 'arm', count: 130 },
+    { sample: () => sampleEllipse(22, 88, 11, 10), center: [22, 88], group: 'arm', count: 40 },
+    { sample: () => samplePolygon(BARREL), center: centroid(BARREL), group: 'arm', count: 50 },
+    { sample: () => samplePolygon(CYLINDER), center: centroid(CYLINDER), group: 'arm', count: 45 },
+  ];
+
+  const wisps = [];
+  for (const region of regions) {
+    const [cx, cy] = region.center;
+    for (let i = 0; i < region.count; i += 1) {
+      let [x, y] = region.sample();
+      const len = Math.hypot(x - cx, y - cy) || 1;
+      // Push past the outline so the fringe hangs outside the solid core and breaks the hard edge.
+      const push = between(6, 18);
+      x += ((x - cx) / len) * push + gauss() * 4;
+      y += ((y - cy) / len) * push + gauss() * 4;
+
+      const loose = Math.random() < 0.7;
       const hem = loose && y > 400;
-      puffs.push({
-        // Home, nudged outward a little so the edges are soft and never clean.
-        x: x + gauss() * 3,
-        y: y + gauss() * 3,
-        radius: between(...part.size),
-        alpha: between(...part.alpha),
-        group: part.group,
-        // Every puff drifts in a small slow loop of its own.
-        amp: between(0.8, 3.6),
+      wisps.push({
+        x,
+        y,
+        radius: between(2.5, 7),
+        alpha: between(0.05, 0.14),
+        group: region.group,
+        amp: between(1.5, 5.5),
         rateX: between(0.25, 0.7),
         rateY: between(0.2, 0.6),
         phaseX: Math.random() * Math.PI * 2,
         phaseY: Math.random() * Math.PI * 2,
-        // Loose fog streams away and starts over: up from the hat and shoulders, down from the hem.
         loose,
         cycle: Math.random(),
-        speed: between(0.05, 0.13),
-        driftX: between(-16, 16),
-        driftY: hem ? between(8, 30) : -between(10, 38),
+        speed: between(0.05, 0.14),
+        driftX: between(-22, 22) + (x - cx) * 0.25,
+        driftY: hem ? between(12, 40) : -between(16, 50),
       });
     }
   }
-  return puffs;
+  return wisps;
 }
 
-function makeSprite(color) {
+function makeWispSprite() {
+  const size = 64;
+  const sprite = document.createElement('canvas');
+  sprite.width = size;
+  sprite.height = size;
+  const g = sprite.getContext('2d');
+  const gradient = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, 'rgba(3, 2, 2, 0.9)');
+  gradient.addColorStop(0.4, 'rgba(3, 2, 2, 0.35)');
+  gradient.addColorStop(1, 'rgba(3, 2, 2, 0)');
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, size, size);
+  return sprite;
+}
+
+function makeEyeSprite() {
   const size = 96;
   const sprite = document.createElement('canvas');
   sprite.width = size;
   sprite.height = size;
   const g = sprite.getContext('2d');
   const gradient = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  gradient.addColorStop(0, `rgba(${color}, 1)`);
-  gradient.addColorStop(0.45, `rgba(${color}, 0.55)`);
-  gradient.addColorStop(1, `rgba(${color}, 0)`);
+  gradient.addColorStop(0, 'rgba(255, 60, 40, 1)');
+  gradient.addColorStop(0.45, 'rgba(255, 60, 40, 0.55)');
+  gradient.addColorStop(1, 'rgba(255, 60, 40, 0)');
   g.fillStyle = gradient;
   g.fillRect(0, 0, size, size);
   return sprite;
@@ -197,9 +290,12 @@ export function createGunman(lc) {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const motion = reduceMotion ? 0.25 : 1;
 
-  const puffs = makePuffs();
-  const smoke = makeSprite('3, 2, 2');
-  const eyeGlow = makeSprite('255, 60, 40');
+  const bodyLayer = bakeBody();
+  const headLayer = bakeHead();
+  const armLayer = bakeArm();
+  const wisps = makeWisps();
+  const wispSprite = makeWispSprite();
+  const eyeGlow = makeEyeSprite();
 
   let dirty = true;
   lc.on(window, 'resize', () => {
@@ -210,12 +306,11 @@ export function createGunman(lc) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const boxW = body.clientWidth;
     const boxH = body.clientHeight;
-    if (!boxW || !boxH) return; // not on screen yet; try again next frame
+    if (!boxW || !boxH) return;
     dirty = false;
     const unit = boxW / BOX_W;
     canvas.width = Math.max(1, Math.round(boxW * (1 + PAD * 2) * dpr));
     canvas.height = Math.max(1, Math.round(boxH * (1 + PAD * 2) * dpr));
-    // From here on, draw in box units.
     ctx.setTransform(
       dpr * unit, 0, 0, dpr * unit,
       dpr * (boxW * PAD - BOX_X0 * unit),
@@ -224,8 +319,21 @@ export function createGunman(lc) {
   }
 
   let clock = 0;
-  let kick = 0; // 1 right after a shot, then fades
+  let kick = 0;
   let last = performance.now();
+
+  function drawLayer(layer, pivot, angle, shiftX, shiftY) {
+    ctx.save();
+    ctx.translate(shiftX, shiftY);
+    if (pivot && angle) {
+      ctx.translate(pivot[0], pivot[1]);
+      ctx.rotate(angle);
+      ctx.translate(-pivot[0], -pivot[1]);
+    }
+    ctx.globalAlpha = 0.88;
+    ctx.drawImage(layer.canvas, layer.ox, layer.oy);
+    ctx.restore();
+  }
 
   function draw(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -239,14 +347,19 @@ export function createGunman(lc) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.restore();
 
-    // The whole figure drifts a little; the head tilts and the arm wavers on their own.
     const shiftX = Math.sin(clock * 0.37) * 2.4;
     const shiftY = Math.sin(clock * 0.5 + 1) * 0.9;
     const headAngle = 0.07 + Math.sin(clock * 0.9) * 0.025;
     const armAngle = Math.sin(clock * 1.1) * 0.018 - kick * 0.05;
-    const shock = 1 + kick * 3.5; // the fog shivers outward when he fires
+    const shock = 1 + kick * 2.8;
 
-    for (const puff of puffs) {
+    // Solid soft core first — continuous shadow, not blotches.
+    drawLayer(bodyLayer, null, 0, shiftX, shiftY);
+    drawLayer(headLayer, HEAD_PIVOT, headAngle, shiftX, shiftY);
+    drawLayer(armLayer, ARM_PIVOT, armAngle, shiftX, shiftY);
+
+    // Fine fringe only — the unclear outline.
+    for (const puff of wisps) {
       let x = puff.x + Math.sin(clock * puff.rateX + puff.phaseX) * puff.amp * shock;
       let y = puff.y + Math.cos(clock * puff.rateY + puff.phaseY) * puff.amp * 0.8 * shock;
       let alpha = puff.alpha;
@@ -265,11 +378,10 @@ export function createGunman(lc) {
 
       if (alpha <= 0.004) continue;
       ctx.globalAlpha = alpha;
-      const r = puff.radius * (1 + kick * 0.25);
-      ctx.drawImage(smoke, x - r, y - r, r * 2, r * 2);
+      const r = puff.radius * (1 + kick * 0.3);
+      ctx.drawImage(wispSprite, x - r, y - r, r * 2, r * 2);
     }
 
-    // The eyes: the only light in him. They burn through the fog beneath the brim, and flicker.
     const flicker = Math.sin(clock * 9.1) * Math.sin(clock * 4.3) > 0.82 ? 0.45 : 1;
     const eyeBoost = 1 + kick * 0.6;
     ctx.globalCompositeOperation = 'lighter';
@@ -294,7 +406,6 @@ export function createGunman(lc) {
   return {
     root,
     flash,
-    /** A flinch as he fires: the fog shivers outward and the arm kicks. */
     fire() {
       kick = 1;
     },

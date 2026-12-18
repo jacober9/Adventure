@@ -8,7 +8,7 @@ let lc = null;
 
 export function mount(root, ctx) {
   lc = createLifecycle();
-  run(root, ctx, strikeCopy(ctx.difficulty.strike));
+  run(root, ctx, strikeCopy(ctx.difficulty.strike, ctx.inputMode));
 }
 
 function makeMotes(count) {

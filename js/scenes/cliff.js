@@ -3,6 +3,7 @@ import { createLifecycle, el, failWith, readPages } from '../scene-kit.js';
 import { pick, randInt } from '../util.js';
 import { playGunshot } from '../audio.js';
 import { createGunman } from '../gunman-figure.js';
+import { mountJoystick } from '../touch/joystick.js';
 
 export const kind = 'challenge';
 
@@ -11,11 +12,14 @@ export const kind = 'challenge';
 const KEY_FOR = { top: 's', bottom: 'w', left: 'd', right: 'a' };
 const DIRECTIONS = Object.keys(KEY_FOR);
 
+// Stick flick → the same letters the keydown path already uses.
+const KEY_FROM_FLICK = { up: 'w', down: 's', left: 'a', right: 'd' };
+
 let lc = null;
 
 export function mount(root, ctx) {
   lc = createLifecycle();
-  const copy = cliffCopy(ctx.difficulty.cliff, ctx.maxHealth);
+  const copy = cliffCopy(ctx.difficulty.cliff, ctx.maxHealth, ctx.inputMode);
 
   run(root, ctx, copy);
 }
@@ -65,6 +69,13 @@ async function run(root, ctx, copy) {
     if (!'wasd'.includes(key) || key.length !== 1) return;
     active?.press(key, performance.now());
   });
+
+  if (ctx.inputMode === 'touch') {
+    mountJoystick(arena, lc, (direction) => {
+      const key = KEY_FROM_FLICK[direction];
+      if (key) active?.press(key, performance.now());
+    });
+  }
 
   function fire(direction, windowMs) {
     return new Promise((resolve) => {

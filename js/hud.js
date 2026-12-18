@@ -97,6 +97,10 @@ function paintMenu() {
 
 let closeTimer = 0;
 
+function isTouchMode() {
+  return document.documentElement.classList.contains('input-touch');
+}
+
 function openMenu() {
   window.clearTimeout(closeTimer);
   nameBtn.setAttribute('aria-expanded', 'true');
@@ -114,11 +118,26 @@ function scheduleClose() {
   closeTimer = window.setTimeout(closeMenu, 120);
 }
 
-identity.addEventListener('mouseenter', openMenu);
-identity.addEventListener('mouseleave', scheduleClose);
-nameBtn.addEventListener('focus', openMenu);
+// Hover opens on keyboard; a tap synthesizes enter+leave and would slam the menu shut.
+identity.addEventListener('mouseenter', () => {
+  if (isTouchMode()) return;
+  openMenu();
+});
+identity.addEventListener('mouseleave', () => {
+  if (isTouchMode()) return;
+  scheduleClose();
+});
+nameBtn.addEventListener('focus', () => {
+  if (isTouchMode()) return;
+  openMenu();
+});
 identity.addEventListener('focusout', (event) => {
   if (!identity.contains(event.relatedTarget)) scheduleClose();
+});
+nameBtn.addEventListener('click', () => {
+  if (!isTouchMode()) return;
+  if (identity.classList.contains('is-open')) closeMenu();
+  else openMenu();
 });
 nameBtn.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {

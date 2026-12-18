@@ -13,12 +13,16 @@ export const landing = {
   forgotLink: 'I have forgotten my passcode',
 };
 
-export function cliff(config, hearts) {
+export function cliff(config, hearts, mode = 'keyboard') {
   const windows = config.windows;
   const penalty =
     hearts > 1
       ? 'Each shot you miss costs you a heart. Lose them all and you die, and must start the game over.'
       : 'Miss one and you die, and must start the game over.';
+  const dodge =
+    mode === 'touch'
+      ? 'Flick the stick away from the flash: up to jump a bullet at your feet, down to duck one at your head, left for a shot from the right, and right for a shot from the left.'
+      : 'Press <b>A</b> to dodge a bullet coming for your right side, <b>W</b> to jump a bullet coming for your feet, <b>S</b> to duck a bullet coming for your head, and <b>D</b> to dodge a bullet coming for your left side.';
   return {
     heading: 'Top of the Cliff',
     story: [
@@ -27,7 +31,7 @@ export function cliff(config, hearts) {
     ],
     rules: [
       'There is a box on the left, right, top and bottom of the screen. When one flashes, a bullet is coming toward that part of you.',
-      'Press <b>A</b> to dodge a bullet coming for your right side, <b>W</b> to jump a bullet coming for your feet, <b>S</b> to duck a bullet coming for your head, and <b>D</b> to dodge a bullet coming for your left side.',
+      dodge,
       `As he approaches, the time you have to dodge shrinks, from ${windows[0]} ms down to ${windows[windows.length - 1]} ms. ${penalty}`,
     ],
     gunman: '“Another sacrifice.”',
@@ -35,7 +39,15 @@ export function cliff(config, hearts) {
   };
 }
 
-export function fall(config) {
+export function fall(config, mode = 'keyboard') {
+  const press =
+    mode === 'touch'
+      ? 'Tap <b>Grab</b> as close to 0 as possible'
+      : 'Press the <b>spacebar</b> as close to 0 as possible';
+  const closer =
+    mode === 'touch'
+      ? 'The closer to 0 you tap Grab, the more you slow your velocity with each branch. Just don’t let it hit zero… that means you missed the branch, and you will fall faster.'
+      : 'The closer to 0 you press the spacebar, the more you slow your velocity with each branch. Just don’t let it hit zero… that means you missed the branch, and you will fall faster.';
   return {
     heading: 'Down the Cliff',
     story: [
@@ -43,8 +55,8 @@ export function fall(config) {
       'Fortunately there are branches extending from trees growing out of the cliff wall. They can’t support your weight entirely, but by timing your fall right you can use the branches to slow your descent while minimizing damage to your body.',
     ],
     rules: [
-      `A number, 100, appears on the screen and counts down rapidly to 0. Press the <b>spacebar</b> as close to 0 as possible. Another number on the right of the screen is your velocity in feet per second. If you hit the ground at more than ${config.safeSpeed} feet per second it costs you a heart, and at more than ${config.severeSpeed}, two hearts.`,
-      'The closer to 0 you press the spacebar, the more you slow your velocity with each branch. Just don’t let it hit zero… that means you missed the branch, and you will fall faster.',
+      `A number, 100, appears on the screen and counts down rapidly to 0. ${press}. Another number on the right of the screen is your velocity in feet per second. If you hit the ground at more than ${config.safeSpeed} feet per second it costs you a heart, and at more than ${config.severeSpeed}, two hearts.`,
+      closer,
     ],
     death: (speed) => `You hit the ground at ${speed} feet per second, and do not get up.`,
     hurt: (speed, hearts) =>
@@ -156,13 +168,15 @@ export function regain(config) {
   };
 }
 
-export function strike(config) {
+export function strike(config, mode = 'keyboard') {
   const seconds = config.windows.map((ms) => String(ms / 1000));
+  const action = mode === 'touch' ? 'tap' : 'click the mouse button';
+  const miss = mode === 'touch' ? 'Tap' : 'Click';
   return {
     heading: 'Kill the Witch',
     rules: [
-      `The screen will flash red three times. You must click the mouse button within ${seconds[0]} seconds for attack 1, then ${seconds[1]} for attack 2, then ${seconds[2]} for attack 3.`,
-      'Click too soon, or too late, and she stabs you. Each miss costs a heart.',
+      `The screen will flash red three times. You must ${action} within ${seconds[0]} seconds for attack 1, then ${seconds[1]} for attack 2, then ${seconds[2]} for attack 3.`,
+      `${miss} too soon, or too late, and she stabs you. Each miss costs a heart.`,
     ],
     death: 'The witch’s blade finds you. Your strength is gone.',
     hurt: 'Her blade catches you. You push through the pain.',

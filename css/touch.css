@@ -1,0 +1,176 @@
+/* Phone / touch presentation. Every rule is scoped under html.input-touch so
+   the keyboard sheets keep their desktop layout when the mode is keyboard. */
+
+html.input-touch {
+  --touch-band: 7.5rem;
+  --touch-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --touch-safe-left: env(safe-area-inset-left, 0px);
+  --touch-safe-right: env(safe-area-inset-right, 0px);
+}
+
+html.input-touch #hud {
+  left: calc(1.75rem + var(--touch-safe-left));
+  bottom: calc(1.5rem + var(--touch-safe-bottom));
+}
+
+html.input-touch .cliff-arena,
+html.input-touch .fall-arena {
+  touch-action: none;
+}
+
+html.input-touch button {
+  touch-action: manipulation;
+}
+
+/* Hide WASD labels on the boxes; the boxes themselves stay as the cue. */
+html.input-touch .cliff-key {
+  display: none;
+}
+
+/* Reserve the bottom band for the stick: lift the feet box and the caption. */
+html.input-touch .cliff-bottom {
+  bottom: calc(5% + var(--touch-band) + var(--touch-safe-bottom));
+}
+
+html.input-touch .cliff-gunman {
+  top: calc(80% - (var(--touch-band) + var(--touch-safe-bottom)) * 0.35);
+}
+
+/* Dodge stick: bottom band, right side, clear of the HUD. */
+html.input-touch .touch-stick {
+  position: absolute;
+  right: calc(1.25rem + var(--touch-safe-right));
+  bottom: calc(1rem + var(--touch-safe-bottom));
+  z-index: 5;
+  width: var(--touch-band);
+  height: var(--touch-band);
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+}
+
+html.input-touch .touch-stick-base {
+  position: relative;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 50%;
+  border: 1px solid rgba(138, 126, 106, 0.55);
+  background: rgba(26, 20, 16, 0.72);
+  touch-action: none;
+}
+
+html.input-touch .touch-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.35rem;
+  height: 2.35rem;
+  margin: -1.175rem 0 0 -1.175rem;
+  border-radius: 50%;
+  border: 1px solid rgba(231, 220, 196, 0.35);
+  background: rgba(231, 220, 196, 0.22);
+  pointer-events: none;
+  will-change: transform;
+}
+
+html.input-touch .touch-stick.is-active .touch-stick-base {
+  border-color: rgba(231, 220, 196, 0.7);
+}
+
+/* Grab: bottom band, centered. Lift the branch pips above it. */
+html.input-touch .fall-pips {
+  bottom: calc(2.5rem + var(--touch-band) + var(--touch-safe-bottom));
+}
+
+html.input-touch .touch-grab {
+  position: absolute;
+  left: 50%;
+  bottom: calc(1.1rem + var(--touch-safe-bottom));
+  z-index: 5;
+  min-width: 8.5rem;
+  min-height: 3.25rem;
+  padding: 0.65rem 1.5rem;
+  transform: translateX(-50%);
+  border: 1px solid rgba(138, 126, 106, 0.65);
+  border-radius: 0.2rem;
+  background: rgba(26, 20, 16, 0.82);
+  color: var(--parchment);
+  font-size: 1.15rem;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.14em;
+  touch-action: manipulation;
+}
+
+html.input-touch .touch-grab:active {
+  border-color: rgba(231, 220, 196, 0.75);
+  background: rgba(40, 32, 26, 0.9);
+}
+
+/* Story pages: no “or press Enter” on a phone. */
+html.input-touch .page-hint {
+  display: none;
+}
+
+/* Landing accept letters: a little padding, not a box that covers the next letter. */
+html.input-touch .letter {
+  padding: 0.12em 0.08em;
+  margin: 0 -0.02em;
+}
+
+/* Challenge taps: at least 44px of block size. */
+html.input-touch .gather-number,
+html.input-touch .ghost-word,
+html.input-touch .ghost-choice,
+html.input-touch .regain-word,
+html.input-touch .regain-choice,
+html.input-touch .maze-number {
+  min-height: 44px;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+}
+
+html.input-touch .gather-number {
+  padding: 0.55rem 1rem;
+}
+
+html.input-touch .ghost-word,
+html.input-touch .ghost-choice {
+  padding: 0.45rem 1rem;
+}
+
+html.input-touch .regain-word,
+html.input-touch .regain-choice {
+  padding: 0.55rem 0.65rem;
+}
+
+html.input-touch .maze-number {
+  padding: 0.55rem 0.85rem;
+  min-width: 44px;
+}
+
+/* Crowded word stacks: scroll inside the column/grid; the page stays fixed. */
+html.input-touch .ghost-column {
+  max-height: min(68vh, 34rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.35rem 0.5rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.input-touch .regain-grid {
+  max-height: min(58vh, 30rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.35rem 0.25rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Ledger / hub: scroll the story column when the soft keyboard covers a field. */
+html.input-touch .scene-story {
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+}

@@ -29,6 +29,11 @@ export function mount(root, ctx) {
   run(root, ctx);
 }
 
+function focusField(node, inputMode) {
+  // Touch: allow scroll so the caret can sit above the soft keyboard.
+  node.focus({ preventScroll: inputMode !== 'touch' });
+}
+
 async function run(root, ctx) {
   await ctx.ready;
 
@@ -38,7 +43,7 @@ async function run(root, ctx) {
     if (lc.disposed) return;
   }
   if (intent?.purpose === 'reset' && intent.token) {
-    await handleReset(root, intent.token);
+    await handleReset(root, intent.token, ctx.inputMode);
     if (lc.disposed) return;
     // After reset they have a session; fall through to hub or hard invite.
   }
@@ -123,21 +128,21 @@ async function run(root, ctx) {
   };
   paintMode();
 
-  nameField.input.focus({ preventScroll: true });
+  focusField(nameField.input, ctx.inputMode);
 
   lc.on(switcher, 'click', () => {
     if (submit.disabled) return;
     if (mode === 'forgot') mode = 'login';
     else mode = mode === 'create' ? 'login' : 'create';
     paintMode();
-    nameField.input.focus({ preventScroll: true });
+    focusField(nameField.input, ctx.inputMode);
   });
 
   lc.on(forgotSwitch, 'click', () => {
     if (submit.disabled) return;
     mode = 'forgot';
     paintMode();
-    nameField.input.focus({ preventScroll: true });
+    focusField(nameField.input, ctx.inputMode);
   });
 
   const submitted = await new Promise((resolveMode) => {
@@ -150,12 +155,12 @@ async function run(root, ctx) {
 
       if (!NAME_RE.test(name)) {
         showError(error, copy.errors.name);
-        nameField.input.focus({ preventScroll: true });
+        focusField(nameField.input, ctx.inputMode);
         return;
       }
       if (mode !== 'forgot' && passcode.length < PASSCODE_MIN) {
         showError(error, copy.errors.passcode);
-        passField.input.focus({ preventScroll: true });
+        focusField(passField.input, ctx.inputMode);
         return;
       }
 
@@ -186,7 +191,7 @@ async function run(root, ctx) {
         submit.disabled = false;
         switcher.disabled = false;
         forgotSwitch.disabled = false;
-        (mode === 'forgot' ? nameField : passField).input.focus({ preventScroll: true });
+        focusField((mode === 'forgot' ? nameField : passField).input, ctx.inputMode);
       }
     });
   });
@@ -224,7 +229,7 @@ async function run(root, ctx) {
   actions.append(cta);
   welcome.append(actions);
   root.append(welcome);
-  cta.focus({ preventScroll: true });
+  focusField(cta, ctx.inputMode);
 
   await new Promise((resolve) => {
     lc.on(cta, 'click', () => resolve());
@@ -255,7 +260,7 @@ async function handleVerify(root, token) {
   if (!lc.disposed) wrap.remove();
 }
 
-async function handleReset(root, token) {
+async function handleReset(root, token, inputMode = 'keyboard') {
   const wrap = el('div', 'story ledger');
   wrap.append(el('h2', 'page-heading small-caps quiet', copy.heading));
   wrap.append(el('p', '', copy.resetInvite));
@@ -274,7 +279,7 @@ async function handleReset(root, token) {
   wrap.append(form);
   wrap.append(el('p', 'ledger-aside quiet', copy.passcodeHint));
   root.append(wrap);
-  passField.input.focus({ preventScroll: true });
+  focusField(passField.input, inputMode);
 
   await new Promise((resolve) => {
     lc.on(form, 'submit', async (event) => {

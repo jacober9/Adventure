@@ -1,5 +1,9 @@
 // Every tunable number lives here. Scenes read their own block from ctx.difficulty.
 // All times are in milliseconds unless the name says otherwise.
+//
+// Top-level keys stay `normal` and `hard`. Each value is `{ keyboard, touch }`.
+// `resolveDifficulty` returns the flat block scenes already read. Touch copies
+// keyboard and replaces only the challenge entries listed under `touch`.
 
 // [words to memorize, words to choose from]
 const REGAIN_PAIRS = [
@@ -10,46 +14,71 @@ const REGAIN_PAIRS = [
   [8, 18],
 ];
 
+const NORMAL_KEYBOARD = {
+  hearts: 3,
+  cliff: { windows: [525, 475, 425, 390, 365, 350] },
+  fall: {
+    startSpeed: 90, // ft/s
+    branches: 6,
+    countdownMs: 765, // 100 -> 0 (was 900; 15% faster)
+    safeSpeed: 15, // landing at or under this costs nothing
+    severeSpeed: 30, // over safeSpeed costs 1 heart, over this costs 2
+    bestBrake: 18, // ft/s removed by a press right at 0
+    missPenalty: 15, // ft/s added when the number hits 0
+  },
+  gather: { count: 20, seconds: 45 },
+  // One round per entry: how many words to memorize, in order.
+  apparitions: { words: [5, 6, 7], showMsPerWord: 1000 },
+  maze: { words: 12, seconds: 60 },
+  regain: { pairs: REGAIN_PAIRS, showMsPerWord: 1500 },
+  strike: { windows: [250, 200, 180] },
+};
+
+const HARD_KEYBOARD = {
+  hearts: 1,
+  cliff: { windows: [280, 240, 200, 170, 145, 130, 120] },
+  fall: {
+    startSpeed: 110,
+    branches: 6,
+    countdownMs: 700,
+    safeSpeed: 30,
+    severeSpeed: 40,
+    bestBrake: 18,
+    missPenalty: 15,
+  },
+  gather: { count: 10, seconds: 45 },
+  apparitions: { words: [9, 10, 11, 12], showMsPerWord: 700 },
+  maze: { words: 16, seconds: 45 },
+  regain: { pairs: REGAIN_PAIRS, showMsPerWord: 1000 },
+  strike: { windows: [180, 150, 120] },
+};
+
 export const difficulty = {
   normal: {
-    hearts: 3,
-    cliff: { windows: [525, 475, 425, 390, 365, 350] },
-    fall: {
-      startSpeed: 90, // ft/s
-      branches: 6,
-      countdownMs: 765, // 100 -> 0 (was 900; 15% faster)
-      safeSpeed: 15, // landing at or under this costs nothing
-      severeSpeed: 30, // over safeSpeed costs 1 heart, over this costs 2
-      bestBrake: 18, // ft/s removed by a press right at 0
-      missPenalty: 15, // ft/s added when the number hits 0
-    },
-    gather: { count: 20, seconds: 45 },
-    // One round per entry: how many words to memorize, in order.
-    apparitions: { words: [5, 6, 7], showMsPerWord: 1000 },
-    maze: { words: 12, seconds: 60 },
-    regain: { pairs: REGAIN_PAIRS, showMsPerWord: 1500 },
-    strike: { windows: [250, 200, 180] },
+    keyboard: NORMAL_KEYBOARD,
+    touch: {},
   },
 
   hard: {
-    hearts: 1,
-    cliff: { windows: [280, 240, 200, 170, 145, 130, 120] },
-    fall: {
-      startSpeed: 110,
-      branches: 6,
-      countdownMs: 700,
-      safeSpeed: 30,
-      severeSpeed: 40,
-      bestBrake: 18,
-      missPenalty: 15,
-    },
-    gather: { count: 10, seconds: 45 },
-    apparitions: { words: [9, 10, 11, 12], showMsPerWord: 700 },
-    maze: { words: 16, seconds: 45 },
-    regain: { pairs: REGAIN_PAIRS, showMsPerWord: 1000 },
-    strike: { windows: [180, 150, 120] },
+    keyboard: HARD_KEYBOARD,
+    touch: {},
   },
 };
+
+/**
+ * Flat challenge block for a difficulty name and input mode.
+ * Touch starts from keyboard and replaces only keys listed under `touch`.
+ */
+export function resolveDifficulty(name, inputMode) {
+  const level = difficulty[name];
+  if (!level) return null;
+  const base = { ...level.keyboard };
+  if (inputMode !== 'touch') return base;
+  for (const [key, value] of Object.entries(level.touch ?? {})) {
+    base[key] = value;
+  }
+  return base;
+}
 
 // XP is not in the design doc. Each cleared challenge awards a fixed amount.
 export const XP_REWARD = {

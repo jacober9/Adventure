@@ -8,7 +8,7 @@ let lc = null;
 
 export function mount(root, ctx) {
   lc = createLifecycle();
-  run(root, ctx, fallCopy(ctx.difficulty.fall));
+  run(root, ctx, fallCopy(ctx.difficulty.fall, ctx.inputMode));
 }
 
 async function run(root, ctx, copy) {
@@ -27,7 +27,6 @@ async function run(root, ctx, copy) {
 
   const arena = el('div', 'fall-arena');
   const countdown = el('div', 'fall-count huge', '100');
-  const note = el('p', 'fall-note quiet', 'Spacebar');
   const delta = el('p', 'fall-delta');
   const speed = el('div', 'fall-speed');
   const speedValue = el('span', 'fall-speed-value huge');
@@ -36,7 +35,11 @@ async function run(root, ctx, copy) {
   const pipEls = Array.from({ length: cfg.branches }, () => el('span', 'fall-pip'));
   pips.append(...pipEls);
   const middle = el('div', 'fall-middle');
-  middle.append(countdown, delta, note);
+  middle.append(countdown, delta);
+  // Keyboard shows "Spacebar"; touch uses the Grab button in the control band instead.
+  if (ctx.inputMode !== 'touch') {
+    middle.append(el('p', 'fall-note quiet', 'Spacebar'));
+  }
   arena.append(middle, speed, pips);
   root.append(arena);
 
@@ -57,6 +60,18 @@ async function run(root, ctx, copy) {
     if (event.repeat) return;
     active?.press(performance.now());
   });
+
+  if (ctx.inputMode === 'touch') {
+    const grab = el('button', 'touch-grab', 'Grab');
+    grab.type = 'button';
+    arena.append(grab);
+    // pointerdown only — a click handler would count the same tap twice.
+    lc.on(grab, 'pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      active?.press(performance.now());
+    });
+  }
 
   /** One branch: the number runs 100 -> 0. Resolves with how much speed changed. */
   function branch() {

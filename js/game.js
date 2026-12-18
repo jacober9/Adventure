@@ -5,7 +5,7 @@
 // js/scenes/<id>.js. A scene id with no module gets a placeholder.
 
 import { hardClear as hardClearApi, logout as logoutApi, me } from './api.js';
-import { difficulty, XP_REWARD } from './difficulty.js';
+import { difficulty, resolveDifficulty, XP_REWARD } from './difficulty.js';
 import { createScene, setStage, smokeTransition } from './shell.js';
 import { bindIdentityMenu, setHearts, setName, setXp, showHud } from './hud.js';
 import { createPlaceholder } from './dev/placeholder.js';
@@ -36,7 +36,9 @@ const loaders = import.meta.glob('./scenes/*.js');
 
 const state = {
   difficultyName: 'normal',
-  health: difficulty.normal.hearts,
+  /** Fixed for the run: 'keyboard' | 'touch'. Set before boot paints the first scene. */
+  inputMode: 'keyboard',
+  health: resolveDifficulty('normal', 'keyboard').hearts,
   runXp: 0, // earned in this run; death clears it
   baseXp: 0, // saved with the adventurer, set after login
   name: 'You',
@@ -64,7 +66,7 @@ export function setRecoveryIntent(intent) {
 let current = null; // { id, module }
 let generation = 0; // bumped on every scene change; stale contexts are ignored
 
-const config = () => difficulty[state.difficultyName];
+const config = () => resolveDifficulty(state.difficultyName, state.inputMode);
 const maxHealth = () => config().hearts;
 
 // ---- persistence: a refresh resumes the current scene from its start ----
@@ -75,6 +77,7 @@ function save() {
       STORAGE_KEY,
       JSON.stringify({
         difficulty: state.difficultyName,
+        inputMode: state.inputMode,
         scene: state.sceneId,
         health: state.health,
         runXp: state.runXp,
@@ -89,16 +92,29 @@ function load() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
     if (!saved || !difficulty[saved.difficulty] || !SCENE_ORDER.includes(saved.scene)) return null;
-    const hearts = difficulty[saved.difficulty].hearts;
+    const inputMode =
+      saved.inputMode === 'touch' || saved.inputMode === 'keyboard' ? saved.inputMode : null;
     return {
       difficulty: saved.difficulty,
+      inputMode,
       scene: saved.scene,
-      health: Math.min(hearts, Math.max(1, Number(saved.health) || hearts)),
+      health: Number(saved.health) || 0,
       runXp: Math.max(0, Number(saved.runXp) || 0),
     };
   } catch {
     return null;
   }
+}
+
+/** Peek a saved run's input mode without adopting the snapshot. Used before boot. */
+export function peekSavedInputMode() {
+  return load()?.inputMode ?? null;
+}
+
+/** Lock the control scheme for this page load. Call before boot() paints. */
+export function setInputMode(mode) {
+  if (mode !== 'touch' && mode !== 'keyboard') return;
+  state.inputMode = mode;
 }
 
 export function clearSavedRun() {
@@ -162,6 +178,7 @@ function makeContext(id, token, ready) {
   return {
     sceneId: id,
     difficultyName: state.difficultyName,
+    inputMode: state.inputMode,
     difficulty: config(),
     name: state.name,
     get pendingSignup() {
@@ -337,7 +354,8 @@ export async function boot() {
   const saved = load();
   if (saved) {
     state.difficultyName = saved.difficulty;
-    state.health = saved.health;
+    const hearts = maxHealth();
+    state.health = Math.min(hearts, Math.max(1, saved.health || hearts));
     state.runXp = saved.runXp;
     id = saved.scene;
   }

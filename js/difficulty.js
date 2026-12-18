@@ -33,7 +33,7 @@ export const difficulty = {
 
   hard: {
     hearts: 1,
-    cliff: { windows: [280, 240, 200, 170, 145, 130] },
+    cliff: { windows: [280, 240, 200, 170, 145, 130, 120] },
     fall: {
       startSpeed: 110,
       branches: 6,

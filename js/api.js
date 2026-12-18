@@ -57,3 +57,45 @@ export async function me() {
 export function logout() {
   return request('/api/logout', { method: 'POST' });
 }
+
+/** Record a hard-mode clear and bank XP. Requires a session. */
+export function hardClear({ xp }) {
+  return request('/api/runs/hard-clear', {
+    method: 'POST',
+    body: { xp },
+  });
+}
+
+/** Further adventures, only after a hard clear. */
+export function listAdventures() {
+  return request('/api/adventures');
+}
+
+/** Set or change the recovery email; sends a verify letter. */
+export function setRecoveryEmail(email) {
+  return request('/api/recovery/email', {
+    method: 'POST',
+    body: { email },
+  });
+}
+
+export function verifyRecoveryEmail(token) {
+  return request('/api/recovery/verify', {
+    method: 'POST',
+    body: { token },
+  });
+}
+
+export function forgotPasscode(name) {
+  return request('/api/recovery/forgot', {
+    method: 'POST',
+    body: { name },
+  });
+}
+
+export function resetPasscode({ token, passcode }) {
+  return request('/api/recovery/reset', {
+    method: 'POST',
+    body: { token, passcode },
+  });
+}

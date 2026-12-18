@@ -1,7 +1,20 @@
-import { login, signup } from '../api.js';
+import {
+  forgotPasscode,
+  login,
+  resetPasscode,
+  signup,
+  verifyRecoveryEmail,
+} from '../api.js';
 import { ledger as copy } from '../copy.js';
-import { finishAuth, pendingXp } from '../game.js';
+import {
+  finishAuth,
+  getState,
+  pendingXp,
+  startRun,
+  takeRecoveryIntent,
+} from '../game.js';
 import { createLifecycle, el } from '../scene-kit.js';
+import { showHub } from './hub.js';
 
 export const kind = 'story';
 export const hud = false;
@@ -19,7 +32,24 @@ export function mount(root, ctx) {
 async function run(root, ctx) {
   await ctx.ready;
 
-  let mode = ctx.pendingSignup ? 'create' : 'login';
+  const intent = takeRecoveryIntent();
+  if (intent?.purpose === 'verify' && intent.token) {
+    await handleVerify(root, intent.token);
+    if (lc.disposed) return;
+  }
+  if (intent?.purpose === 'reset' && intent.token) {
+    await handleReset(root, intent.token);
+    if (lc.disposed) return;
+    // After reset they have a session; fall through to hub or hard invite.
+  }
+
+  const state = getState();
+  if (state.name !== 'You' && state.hardCleared && !ctx.pendingSignup) {
+    await showHub(root, lc, { adventurer: stateToAdventurer(state) });
+    return;
+  }
+
+  let mode = ctx.pendingSignup ? 'create' : intent?.purpose === 'forgot' ? 'forgot' : 'login';
 
   const wrap = el('div', 'story ledger');
   wrap.append(el('h2', 'page-heading small-caps quiet', copy.heading));
@@ -36,33 +66,60 @@ async function run(root, ctx) {
     spellcheck: false,
   });
   const passField = field(copy.passcodeLabel, 'password', 'passcode', {
-    autocomplete: mode === 'create' ? 'new-password' : 'current-password',
+    autocomplete: 'current-password',
     minlength: PASSCODE_MIN,
   });
 
   const error = el('p', 'ledger-error quiet');
   error.hidden = true;
   error.setAttribute('role', 'alert');
+  const note = el('p', 'ledger-aside quiet');
+  note.hidden = true;
 
   const submit = el('button', 'link-button ledger-submit', '');
   submit.type = 'submit';
 
   const switcher = el('button', 'link-button ledger-switch quiet', '');
   switcher.type = 'button';
+  const forgotSwitch = el('button', 'link-button ledger-switch quiet', copy.switchToForgot);
+  forgotSwitch.type = 'button';
 
-  form.append(nameField.row, passField.row, error, submit);
+  form.append(nameField.row, passField.row, error, note, submit);
   wrap.append(form);
   wrap.append(switcher);
+  wrap.append(forgotSwitch);
   wrap.append(el('p', 'ledger-aside quiet', copy.nameHint));
-  wrap.append(el('p', 'ledger-aside quiet', copy.passcodeHint));
+  const passHint = el('p', 'ledger-aside quiet', copy.passcodeHint);
+  wrap.append(passHint);
   root.append(wrap);
 
   const paintMode = () => {
-    invite.textContent = mode === 'create' ? copy.inviteCreate : copy.inviteLogin;
-    submit.textContent = mode === 'create' ? copy.submitCreate : copy.submitLogin;
-    switcher.textContent = mode === 'create' ? copy.switchToLogin : copy.switchToCreate;
-    passField.input.autocomplete = mode === 'create' ? 'new-password' : 'current-password';
+    invite.textContent =
+      mode === 'create'
+        ? copy.inviteCreate
+        : mode === 'forgot'
+          ? copy.inviteForgot
+          : copy.inviteLogin;
+    submit.textContent =
+      mode === 'create'
+        ? copy.submitCreate
+        : mode === 'forgot'
+          ? copy.submitForgot
+          : copy.submitLogin;
+    switcher.textContent =
+      mode === 'forgot'
+        ? copy.switchFromForgot
+        : mode === 'create'
+          ? copy.switchToLogin
+          : copy.switchToCreate;
+    forgotSwitch.hidden = mode === 'forgot' || mode === 'create';
+    passField.row.hidden = mode === 'forgot';
+    passHint.hidden = mode === 'forgot';
+    passField.input.required = mode !== 'forgot';
+    passField.input.autocomplete =
+      mode === 'create' ? 'new-password' : 'current-password';
     error.hidden = true;
+    note.hidden = true;
   };
   paintMode();
 
@@ -70,13 +127,20 @@ async function run(root, ctx) {
 
   lc.on(switcher, 'click', () => {
     if (submit.disabled) return;
-    mode = mode === 'create' ? 'login' : 'create';
+    if (mode === 'forgot') mode = 'login';
+    else mode = mode === 'create' ? 'login' : 'create';
     paintMode();
     nameField.input.focus({ preventScroll: true });
   });
 
-  // Hold here until signup or login succeeds.
-  const adventurer = await new Promise((resolve) => {
+  lc.on(forgotSwitch, 'click', () => {
+    if (submit.disabled) return;
+    mode = 'forgot';
+    paintMode();
+    nameField.input.focus({ preventScroll: true });
+  });
+
+  const submitted = await new Promise((resolveMode) => {
     lc.on(form, 'submit', async (event) => {
       event.preventDefault();
       if (lc.disposed || submit.disabled) return;
@@ -89,41 +153,61 @@ async function run(root, ctx) {
         nameField.input.focus({ preventScroll: true });
         return;
       }
-      if (passcode.length < PASSCODE_MIN) {
+      if (mode !== 'forgot' && passcode.length < PASSCODE_MIN) {
         showError(error, copy.errors.passcode);
         passField.input.focus({ preventScroll: true });
         return;
       }
 
       error.hidden = true;
+      note.hidden = true;
       submit.disabled = true;
       switcher.disabled = true;
+      forgotSwitch.disabled = true;
 
       try {
+        if (mode === 'forgot') {
+          await forgotPasscode(name);
+          note.textContent = copy.forgotSent;
+          note.hidden = false;
+          submit.disabled = false;
+          switcher.disabled = false;
+          forgotSwitch.disabled = false;
+          return;
+        }
+
         const result =
           mode === 'create'
             ? await signup({ name, passcode, xp: pendingXp() })
             : await login({ name, passcode });
-        resolve(finishAuth(result));
+        resolveMode({ mode, adventurer: finishAuth(result) });
       } catch (err) {
         showError(error, err.status ? err.message : copy.errors.network);
         submit.disabled = false;
         switcher.disabled = false;
-        passField.input.focus({ preventScroll: true });
+        forgotSwitch.disabled = false;
+        (mode === 'forgot' ? nameField : passField).input.focus({ preventScroll: true });
       }
     });
   });
 
   if (lc.disposed) return;
 
+  const { mode: authMode, adventurer } = submitted;
+
   wrap.classList.add('is-leaving');
   await lc.wait(420);
   wrap.remove();
 
+  if (adventurer.hardCleared) {
+    await showHub(root, lc, { adventurer });
+    return;
+  }
+
   const welcome = el('div', 'story ledger ledger-welcome');
   welcome.append(el('h2', 'page-heading small-caps quiet', copy.heading));
   const line = el('p', '');
-  if (mode === 'create') {
+  if (authMode === 'create') {
     line.append(copy.welcomeBefore);
     line.append(el('em', '', adventurer.name));
     line.append(copy.welcomeAfter);
@@ -133,8 +217,103 @@ async function run(root, ctx) {
     line.append(copy.welcomeBackAfter);
   }
   welcome.append(line);
-  welcome.append(el('p', 'quiet', copy.hold));
+  welcome.append(el('p', '', copy.hardInvite));
+  const cta = el('button', 'link-button', copy.hardCta);
+  cta.type = 'button';
+  const actions = el('p', 'page-actions');
+  actions.append(cta);
+  welcome.append(actions);
   root.append(welcome);
+  cta.focus({ preventScroll: true });
+
+  await new Promise((resolve) => {
+    lc.on(cta, 'click', () => resolve());
+    lc.on(window, 'keydown', (event) => {
+      if (event.key === 'Enter' && !event.repeat) {
+        event.preventDefault();
+        resolve();
+      }
+    });
+  });
+
+  if (lc.disposed) return;
+  startRun('hard', 'cliff');
+}
+
+async function handleVerify(root, token) {
+  const wrap = el('div', 'story ledger');
+  wrap.append(el('h2', 'page-heading small-caps quiet', copy.heading));
+  root.append(wrap);
+  try {
+    const adventurer = await verifyRecoveryEmail(token);
+    finishAuth(adventurer);
+    wrap.append(el('p', '', copy.verifyOk));
+  } catch {
+    wrap.append(el('p', 'ledger-error', copy.verifyFail));
+  }
+  await lc.wait(2200);
+  if (!lc.disposed) wrap.remove();
+}
+
+async function handleReset(root, token) {
+  const wrap = el('div', 'story ledger');
+  wrap.append(el('h2', 'page-heading small-caps quiet', copy.heading));
+  wrap.append(el('p', '', copy.resetInvite));
+
+  const form = el('form', 'ledger-form');
+  form.noValidate = true;
+  const passField = field(copy.passcodeLabel, 'password', 'passcode', {
+    autocomplete: 'new-password',
+    minlength: PASSCODE_MIN,
+  });
+  const error = el('p', 'ledger-error quiet');
+  error.hidden = true;
+  const submit = el('button', 'link-button ledger-submit', copy.resetSubmit);
+  submit.type = 'submit';
+  form.append(passField.row, error, submit);
+  wrap.append(form);
+  wrap.append(el('p', 'ledger-aside quiet', copy.passcodeHint));
+  root.append(wrap);
+  passField.input.focus({ preventScroll: true });
+
+  await new Promise((resolve) => {
+    lc.on(form, 'submit', async (event) => {
+      event.preventDefault();
+      if (lc.disposed || submit.disabled) return;
+      const passcode = passField.input.value;
+      if (passcode.length < PASSCODE_MIN) {
+        showError(error, copy.errors.passcode);
+        return;
+      }
+      error.hidden = true;
+      submit.disabled = true;
+      try {
+        const adventurer = await resetPasscode({ token, passcode });
+        finishAuth(adventurer);
+        wrap.replaceChildren(
+          el('h2', 'page-heading small-caps quiet', copy.heading),
+          el('p', '', copy.resetOk),
+        );
+        await lc.wait(1600);
+        resolve();
+      } catch (err) {
+        showError(error, err.status ? err.message : copy.errors.network);
+        submit.disabled = false;
+      }
+    });
+  });
+
+  if (!lc.disposed) wrap.remove();
+}
+
+function stateToAdventurer(state) {
+  return {
+    name: state.name,
+    xp: state.baseXp + state.runXp,
+    hardCleared: state.hardCleared,
+    recoveryEmail: state.recoveryEmail,
+    recoveryEmailVerified: state.recoveryEmailVerified,
+  };
 }
 
 function field(labelText, type, name, attrs = {}) {
@@ -146,7 +325,8 @@ function field(labelText, type, name, attrs = {}) {
   input.name = name;
   input.required = true;
   for (const [key, value] of Object.entries(attrs)) {
-    input.setAttribute(key, String(value));
+    if (key === 'value') input.value = value;
+    else input.setAttribute(key, String(value));
   }
   row.append(input);
   return { row, input };

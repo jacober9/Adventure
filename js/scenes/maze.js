@@ -63,9 +63,16 @@ async function run(root, ctx, copy) {
   };
   nextWord();
 
+  // Time is up: every unfinished word costs a heart. With hearts left you walk on, bruised.
   const countdown = startCountdown(lc, cfg.seconds, timer, () => {
     over = true;
-    failWith(root, lc, copy.death, () => ctx.die());
+    const missing = cfg.words - solved;
+    const left = ctx.damage(missing, { defer: true });
+    if (left === 0) {
+      failWith(root, lc, copy.death, () => ctx.die());
+    } else {
+      failWith(root, lc, copy.short(missing), () => ctx.clear(solved / cfg.words), 2600, 'note-line');
+    }
   });
 
   lc.on(row, 'pointerdown', (event) => {
@@ -74,8 +81,12 @@ async function run(root, ctx, copy) {
     if (!button) return;
 
     if (Number(button.dataset.value) !== answer) {
-      flinch(button); // a wrong length does not count
+      flinch(button);
       flinch(word);
+      countdown.shave(5); // a wrong length costs five seconds
+      timer.classList.remove('is-penalty');
+      void timer.getBoundingClientRect();
+      timer.classList.add('is-penalty'); // the number flashes red as the seconds fall away
       return;
     }
 

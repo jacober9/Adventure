@@ -61,5 +61,7 @@ export function publicAdventurer(row) {
     xp: row.xp,
     normalCleared: Boolean(row.normal_cleared_at),
     hardCleared: Boolean(row.hard_cleared_at),
+    recoveryEmail: row.recovery_email || null,
+    recoveryEmailVerified: Boolean(row.recovery_email_verified_at),
   };
 }

@@ -10,6 +10,7 @@ export const landing = {
   ],
   smoke: 'A cloud of smoke engulfs you… Time and space warp about you.',
   returnLink: 'I am already an adventurer',
+  forgotLink: 'I have forgotten my passcode',
 };
 
 export function cliff(config, hearts) {
@@ -98,8 +99,11 @@ export function maze(config) {
     ],
     rules: [
       `Words appear on the screen, from 5 to 12 characters long. The numbers 5 to 12 appear at the bottom. Count the characters in each word and click the matching number. You have ${config.seconds} seconds to correctly identify the length of ${config.words} words.`,
+      'A wrong length costs you 5 seconds. When time runs out, every word you have not accounted for costs you a heart.',
     ],
     death: 'You choose wrongly, and the screams fall silent.',
+    short: (missing) =>
+      `You leave ${missing === 1 ? 'a path' : `${missing} paths`} unchosen. The dark takes ${missing === 1 ? 'a heart' : `${missing} hearts`}.`,
   };
 }
 
@@ -196,18 +200,36 @@ export const epilogue = {
       ],
     },
   ],
+  hard: {
+    pages: [
+      {
+        heading: 'Well Done, Adventurer',
+        paragraphs: [
+          'You walked the harder path and saved the princess again. The twist could not stop you.',
+          'The ledger will remember this clear. Further adventures now open for you.',
+        ],
+      },
+    ],
+    hold: 'Your name is sealed on the harder path.',
+    openLedger: 'Open the ledger',
+    error: 'The ledger could not record this clear. Your run still stands — try again in a moment.',
+  },
 };
 
 export const ledger = {
   heading: 'The Adventurer’s Ledger',
   inviteCreate: 'Write your name in the ledger, and a passcode only you will know.',
   inviteLogin: 'Speak the name already written here, and the passcode that opens it.',
+  inviteForgot: 'Speak only the name. If a verified recovery email exists, a letter will find it.',
   nameLabel: 'Adventurer name',
   passcodeLabel: 'Passcode',
   submitCreate: 'Become an adventurer',
   submitLogin: 'Return to the ledger',
+  submitForgot: 'Send a recovery letter',
   switchToLogin: 'Already written? Return',
   switchToCreate: 'New to these pages? Begin',
+  switchToForgot: 'I have forgotten my passcode',
+  switchFromForgot: 'I remember. Let me return',
   nameHint: 'Three to twenty-four letters.',
   passcodeHint: 'At least eight characters.',
   errors: {
@@ -220,5 +242,32 @@ export const ledger = {
     ' to the next phase. Continue to impress, and the rewards and adventure will become far more real.',
   welcomeBackBefore: 'The ledger remembers you, ',
   welcomeBackAfter: '. Your path continues from here.',
-  hold: 'The ledger holds your name. The harder path waits for another telling.',
+  hardInvite:
+    'Now let’s turn things up a notch. Same adventure, but with a twist. Can you save the princess again?',
+  hardCta: 'Begin the harder path',
+  forgotSent: 'If that adventurer can still be reached, a letter has been sent.',
+  verifyOk: 'Your recovery email is sealed in the ledger.',
+  verifyFail: 'That seal has faded. Ask for another letter from the ledger.',
+  resetInvite: 'Choose a new passcode. The old one dies with this letter.',
+  resetSubmit: 'Seal the new passcode',
+  resetOk: 'Your passcode is renewed. The ledger opens again.',
+  hub: {
+    heading: 'Further Adventures',
+    intro: 'The harder path is behind you. What the ledger holds is yours to read.',
+    locked: 'The harder path must be cleared before these pages open.',
+    adventuresHeading: 'Adventures',
+    playWitch: 'Walk the witch’s path again',
+    emailHeading: 'Recovery email',
+    emailInvite:
+      'Add an email so a forgotten passcode need not mean death. It must be verified before it can save you.',
+    emailLabel: 'Recovery email',
+    emailSubmit: 'Send a verify letter',
+    emailSent: 'A letter has been sent. Open the link to seal the address.',
+    emailNone: 'No recovery email is written yet.',
+    emailPending: (email) => `A letter waits for ${email}. It is not sealed until you open the link.`,
+    emailVerified: (email) => `${email} is sealed. A forgotten passcode may yet be restored.`,
+    errors: {
+      email: 'The ledger needs an email to write.',
+    },
+  },
 };

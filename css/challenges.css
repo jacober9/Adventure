@@ -470,6 +470,28 @@
   color: var(--blood);
 }
 
+.maze-timer.is-penalty {
+  animation: timer-penalty 520ms var(--ease-smoke);
+}
+
+@keyframes timer-penalty {
+  0% {
+    color: var(--blood);
+    transform: scale(1.35);
+    opacity: 1;
+  }
+  35% {
+    color: var(--blood);
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    color: inherit;
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 .gather-tally,
 .maze-tally {
   position: absolute;

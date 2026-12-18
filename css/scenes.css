@@ -166,9 +166,94 @@
   display: none;
 }
 
+.hud-identity {
+  position: relative;
+  justify-self: start;
+  pointer-events: auto;
+}
+
 .hud-name {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: 1rem;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
   color: var(--parchment);
+  cursor: pointer;
+  transition: color 200ms var(--ease-smoke);
+}
+
+.hud-identity:hover .hud-name,
+.hud-identity.is-open .hud-name,
+.hud-name:focus-visible {
+  color: var(--spirit);
+}
+
+.hud-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 0.45rem);
+  z-index: 1;
+  margin: 0;
+  padding: 0.35rem 0;
+  list-style: none;
+  min-width: 11rem;
+  background: var(--stone);
+  border-bottom: 1px solid rgba(138, 126, 106, 0.45);
+  opacity: 0;
+  transform: translateY(0.35rem);
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease-smoke),
+    transform 180ms var(--ease-smoke);
+}
+
+/* Invisible bridge so the pointer can travel from the name into the menu. */
+.hud-menu::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 0.55rem;
+}
+
+.hud-identity:hover .hud-menu,
+.hud-identity.is-open .hud-menu {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.hud-menu-item {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.35rem 0.85rem;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  font-size: var(--text-small);
+  font-style: italic;
+  color: var(--quiet);
+  white-space: nowrap;
+  transition: color 160ms var(--ease-smoke);
+}
+
+.hud-menu-item:hover,
+.hud-menu-item:focus-visible {
+  color: var(--parchment);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-menu {
+    transition: none;
+  }
 }
 
 .hud-hearts {
@@ -306,6 +391,62 @@
 .landing-return:hover {
   color: var(--parchment);
   border-bottom-color: var(--quiet);
+}
+
+.landing-forgot-wrap {
+  margin-top: 0.75rem;
+}
+
+/* Hub: further adventures after a hard clear */
+
+.ledger-hub {
+  width: min(100%, var(--column));
+}
+
+.hub-subhead {
+  margin: 2.2rem 0 0.9rem;
+  font-size: 0.95rem;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+}
+
+.hub-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1.4rem;
+}
+
+.hub-item-title {
+  display: block;
+  font-size: 1.15rem;
+}
+
+.hub-item-blurb {
+  margin: 0.35rem 0 0.7rem;
+  font-size: var(--text-small);
+}
+
+.hub-item.is-closed .hub-item-title {
+  color: var(--quiet);
+}
+
+.hub-item .link-button {
+  font-size: var(--text-small);
+}
+
+.hub-email {
+  margin-top: 0.5rem;
+}
+
+.hub-email-form {
+  margin-top: 1rem;
+}
+
+.ledger-hub-status {
+  font-size: var(--text-small);
+  font-style: italic;
 }
 
 /* Narrow screens: this path needs a keyboard */

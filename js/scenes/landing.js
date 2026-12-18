@@ -1,4 +1,5 @@
 import { landing } from '../copy.js';
+import { setRecoveryIntent } from '../game.js';
 import { createLifecycle, el } from '../scene-kit.js';
 import { rand } from '../util.js';
 
@@ -56,9 +57,13 @@ export function mount(root, ctx) {
 
   const returnLink = el('button', 'link-button landing-return', landing.returnLink);
   returnLink.type = 'button';
+  const forgotLink = el('button', 'link-button landing-return', landing.forgotLink);
+  forgotLink.type = 'button';
   const returnWrap = el('p', 'landing-return-wrap');
   returnWrap.append(returnLink);
-  story.append(returnWrap);
+  const forgotWrap = el('p', 'landing-return-wrap landing-forgot-wrap');
+  forgotWrap.append(forgotLink);
+  story.append(returnWrap, forgotWrap);
   root.append(story);
 
   const letters = [...story.querySelectorAll('em')];
@@ -67,6 +72,11 @@ export function mount(root, ctx) {
 
   lc.on(returnLink, 'click', () => {
     if (finished) return;
+    ctx.go('ledger');
+  });
+  lc.on(forgotLink, 'click', () => {
+    if (finished) return;
+    setRecoveryIntent({ purpose: 'forgot' });
     ctx.go('ledger');
   });
 

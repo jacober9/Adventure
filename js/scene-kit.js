@@ -160,29 +160,55 @@ export async function readPages(root, lc, pages, { cta = 'Continue', onPage } = 
  * The display is cosmetic; the alarm is a single setTimeout.
  */
 export function startCountdown(lc, seconds, target, onExpire) {
-  const deadline = performance.now() + seconds * 1000;
+  let deadline = performance.now() + seconds * 1000;
   let stopped = false;
+  let tick = null;
+  let alarm = null;
+
+  const remainingMs = () => Math.max(0, deadline - performance.now());
 
   const paint = () => {
-    const left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+    const left = Math.max(0, Math.ceil(remainingMs() / 1000));
     target.textContent = String(left);
     target.classList.toggle('is-low', left <= 10);
   };
-  paint();
-  const tick = lc.interval(paint, 200);
-  const alarm = lc.timeout(() => {
+
+  const expire = () => {
     if (stopped) return;
     stopped = true;
     lc.clearInterval(tick);
+    lc.clearTimeout(alarm);
     target.textContent = '0';
     onExpire();
-  }, seconds * 1000);
+  };
+
+  const armAlarm = () => {
+    lc.clearTimeout(alarm);
+    const left = remainingMs();
+    if (left <= 0) {
+      expire();
+      return;
+    }
+    alarm = lc.timeout(expire, left);
+  };
+
+  paint();
+  tick = lc.interval(paint, 200);
+  armAlarm();
 
   return {
     stop() {
       stopped = true;
       lc.clearInterval(tick);
       lc.clearTimeout(alarm);
+    },
+    /** Cut `seconds` from the time left. Returns the seconds remaining after the cut. */
+    shave(amount) {
+      if (stopped) return 0;
+      deadline -= amount * 1000;
+      paint();
+      armAlarm();
+      return Math.ceil(remainingMs() / 1000);
     },
   };
 }

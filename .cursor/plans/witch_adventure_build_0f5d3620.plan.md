@@ -19,10 +19,10 @@ todos:
     status: completed
   - id: hard-mode
     content: Add hard difficulty and send a new adventurer straight into the harder run
-    status: pending
+    status: completed
   - id: recovery-hub
     content: After a hard clear, unlock verified email recovery and the further-adventures hub
-    status: pending
+    status: completed
   - id: playthrough
     content: Play normal and hard in the browser, including failure, signup, recovery, and refresh
     status: pending

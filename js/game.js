@@ -4,10 +4,10 @@
 // `kind` ('story' | 'challenge') and `hud` (false to hide the HUD). Modules live in
 // js/scenes/<id>.js. A scene id with no module gets a placeholder.
 
-import { me } from './api.js';
+import { hardClear as hardClearApi, logout as logoutApi, me } from './api.js';
 import { difficulty, XP_REWARD } from './difficulty.js';
 import { createScene, setStage, smokeTransition } from './shell.js';
-import { setHearts, setName, setXp, showHud } from './hud.js';
+import { bindIdentityMenu, setHearts, setName, setXp, showHud } from './hud.js';
 import { createPlaceholder } from './dev/placeholder.js';
 
 export const SCENE_ORDER = [
@@ -44,7 +44,22 @@ const state = {
   /** After a normal clear, the ledger opens in create mode until signup finishes. */
   pendingSignup: false,
   hardCleared: false,
+  recoveryEmail: null,
+  recoveryEmailVerified: false,
 };
+
+/** One-shot intent from a recovery email link (`?recover=verify|reset&token=`). */
+let recoveryIntent = null;
+
+export function takeRecoveryIntent() {
+  const intent = recoveryIntent;
+  recoveryIntent = null;
+  return intent;
+}
+
+export function setRecoveryIntent(intent) {
+  recoveryIntent = intent;
+}
 
 let current = null; // { id, module }
 let generation = 0; // bumped on every scene change; stale contexts are ignored
@@ -102,6 +117,35 @@ function syncHud() {
   setXp(state.baseXp + state.runXp);
 }
 
+function clearLocalAdventurer() {
+  state.name = 'You';
+  state.baseXp = 0;
+  state.runXp = 0;
+  state.hardCleared = false;
+  state.recoveryEmail = null;
+  state.recoveryEmailVerified = false;
+  state.pendingSignup = false;
+  syncHud();
+}
+
+/** Leave the signed-in adventurer and return to the landing. */
+export async function abandonAdventurer() {
+  try {
+    await logoutApi();
+  } catch {
+    // Session may already be gone; still clear the local identity.
+  }
+  clearLocalAdventurer();
+  clearSavedRun();
+  return go('landing');
+}
+
+bindIdentityMenu({
+  onIdentify: () => go('ledger'),
+  onAbandon: () => abandonAdventurer(),
+  onGuild: () => go('ledger'),
+});
+
 // ---- scene loading ----
 
 async function loadModule(id) {
@@ -122,6 +166,9 @@ function makeContext(id, token, ready) {
     name: state.name,
     get pendingSignup() {
       return state.pendingSignup;
+    },
+    get hardCleared() {
+      return state.hardCleared;
     },
     /** Resolves when the smoke has cleared. Start timers after this. */
     ready,
@@ -228,11 +275,19 @@ export function startRun(difficultyName = 'normal', sceneId = DEATH_SCENE) {
 }
 
 /** Apply a server adventurer payload to the HUD and run state. */
-export function setAdventurer({ name, xp = 0, hardCleared = false }) {
+export function setAdventurer({
+  name,
+  xp = 0,
+  hardCleared = false,
+  recoveryEmail = null,
+  recoveryEmailVerified = false,
+}) {
   state.name = name;
   state.baseXp = xp;
   state.runXp = 0;
   state.hardCleared = Boolean(hardCleared);
+  state.recoveryEmail = recoveryEmail || null;
+  state.recoveryEmailVerified = Boolean(recoveryEmailVerified);
   state.pendingSignup = false;
   syncHud();
 }
@@ -252,6 +307,14 @@ export function markPendingSignup() {
  * so a refresh does not drop them back into the ledger.
  */
 export function finishAuth(adventurer) {
+  setAdventurer(adventurer);
+  clearSavedRun();
+  return adventurer;
+}
+
+/** Bank this hard run on the server and adopt the returned adventurer. */
+export async function reportHardClear() {
+  const adventurer = await hardClearApi({ xp: pendingXp() });
   setAdventurer(adventurer);
   clearSavedRun();
   return adventurer;
@@ -277,21 +340,42 @@ export async function boot() {
     state.health = saved.health;
     state.runXp = saved.runXp;
     id = saved.scene;
-    if (id === 'ledger' || id === 'epilogue') state.pendingSignup = true;
+  }
+
+  const params = new URLSearchParams(location.search);
+  const recover = params.get('recover');
+  const token = params.get('token');
+  if (recover && token && (recover === 'verify' || recover === 'reset')) {
+    recoveryIntent = { purpose: recover, token };
+    id = 'ledger';
+    history.replaceState({}, '', `${location.pathname}${location.hash}`);
+  } else if (params.get('forgot') === '1') {
+    recoveryIntent = { purpose: 'forgot' };
+    id = 'ledger';
+    history.replaceState({}, '', `${location.pathname}${location.hash}`);
   }
 
   if (import.meta.env.DEV) {
-    const params = new URLSearchParams(location.search);
     const scene = params.get('scene');
     const level = params.get('difficulty');
     if (level && difficulty[level]) {
       state.difficultyName = level;
       state.health = maxHealth();
     }
-    if (scene && SCENE_ORDER.includes(scene)) {
+    if (scene && SCENE_ORDER.includes(scene) && !recoveryIntent) {
       id = scene;
-      if (scene === 'ledger' || scene === 'epilogue') state.pendingSignup = true;
     }
+  }
+
+  // First-clear signup only when the player is still anonymous.
+  if ((id === 'ledger' || id === 'epilogue') && state.name === 'You') {
+    state.pendingSignup = true;
+  }
+
+  // Returning adventurers who already cleared hard land in the hub.
+  if (state.hardCleared && state.name !== 'You' && !recoveryIntent) {
+    if (id === 'landing' || id === 'ledger' || id === 'epilogue') id = 'ledger';
+    state.pendingSignup = false;
   }
 
   generation += 1;

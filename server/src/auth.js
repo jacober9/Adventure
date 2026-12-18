@@ -34,13 +34,13 @@ export async function verifyPasscode(hash, passcode) {
   }
 }
 
-function hashToken(token) {
+export function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-/** SQLite-friendly UTC datetime (`YYYY-MM-DD HH:MM:SS`), matches datetime('now'). */
-function expirySql(days = SESSION_DAYS) {
-  return new Date(Date.now() + days * 24 * 60 * 60 * 1000)
+/** SQLite-friendly UTC datetime for a duration from now. */
+export function expiryIn(hours) {
+  return new Date(Date.now() + hours * 60 * 60 * 1000)
     .toISOString()
     .replace('T', ' ')
     .replace(/\.\d{3}Z$/, '');
@@ -49,7 +49,7 @@ function expirySql(days = SESSION_DAYS) {
 export function createSession(adventurerId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const tokenHash = hashToken(token);
-  const expiresAt = expirySql();
+  const expiresAt = expiryIn(SESSION_DAYS * 24);
   db.prepare(
     `INSERT INTO sessions (adventurer_id, token_hash, expires_at) VALUES (?, ?, ?)`,
   ).run(adventurerId, tokenHash, expiresAt);

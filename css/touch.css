@@ -218,26 +218,15 @@ html.input-touch .letter:hover:not(.is-taken) {
   color: inherit;
 }
 
-html.input-touch .landing-return-wrap {
-  margin-top: 1.8rem;
-}
-
-html.input-touch .landing-forgot-wrap {
-  margin-top: 0.5rem;
-}
-
-html.input-touch .landing-return,
 html.input-touch .ledger-switch {
   padding: 0.45rem 0 0.35rem;
 }
 
-html.input-touch .landing-return:hover,
 html.input-touch .ledger-switch:hover {
   color: var(--quiet);
   border-bottom-color: transparent;
 }
 
-html.input-touch .landing-return:active,
 html.input-touch .ledger-switch:active {
   color: var(--parchment);
   border-bottom-color: var(--quiet);

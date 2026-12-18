@@ -386,25 +386,6 @@
   border-bottom-color: var(--quiet);
 }
 
-.landing-return-wrap {
-  margin-top: 2.4rem;
-}
-
-.landing-return {
-  font-size: var(--text-small);
-  color: var(--quiet);
-  border-bottom-color: transparent;
-}
-
-.landing-return:hover {
-  color: var(--parchment);
-  border-bottom-color: var(--quiet);
-}
-
-.landing-forgot-wrap {
-  margin-top: 0.75rem;
-}
-
 /* Hub: further adventures after a hard clear */
 
 .ledger-hub {

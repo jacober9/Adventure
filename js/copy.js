@@ -9,8 +9,6 @@ export const landing = {
     'But just the same… you are her only ho<em>p</em>e. Good hun<em>t</em>ing.',
   ],
   smoke: 'A cloud of smoke engulfs you… Time and space warp about you.',
-  returnLink: 'I am already an adventurer',
-  forgotLink: 'I have forgotten my passcode',
 };
 
 export function cliff(config, hearts, mode = 'keyboard') {

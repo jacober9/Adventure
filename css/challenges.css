@@ -349,7 +349,8 @@
 .fall-backdrop,
 .miasma-backdrop,
 .fog-backdrop,
-.maze-backdrop {
+.maze-backdrop,
+.regain-backdrop {
   position: absolute;
   inset: 0;
   width: 100%;

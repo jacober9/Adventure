@@ -1,5 +1,6 @@
 import { regain as regainCopy } from '../copy.js';
 import { createLifecycle, el, failWith, readPages } from '../scene-kit.js';
+import { createRegainBackdrop } from '../regain-backdrop.js';
 import { startWitchLaughter } from '../audio.js';
 import { shuffle } from '../util.js';
 import { pickWords } from '../words.js';
@@ -28,6 +29,7 @@ async function run(root, ctx, copy) {
   hold.append(el('span', 'hold-bar'));
   arena.append(label, prompt, grid, hold);
   root.append(arena);
+  createRegainBackdrop(arena, lc); // swirling murky darkness pulling inward
   laughter = startWitchLaughter(); // her laughter, somewhere behind you, now and then
 
   const usedTargets = new Set();

@@ -20,7 +20,7 @@ export function cliff(config, hearts, mode = 'keyboard') {
   const dodge =
     mode === 'touch'
       ? 'Flick the stick away from the flash: up to jump a bullet at your feet, down to duck one at your head, left for a shot from the right, and right for a shot from the left.'
-      : 'Press <b>A</b> to dodge a bullet coming for your right side, <b>W</b> to jump a bullet coming for your feet, <b>S</b> to duck a bullet coming for your head, and <b>D</b> to dodge a bullet coming for your left side.';
+      : 'Press the key opposite the flash: <b>A</b> to dodge a bullet coming for your right side, <b>W</b> to jump a bullet coming for your feet, <b>Space</b> to duck a bullet coming for your head, and <b>D</b> to dodge a bullet coming for your left side.';
   return {
     heading: 'Top of the Cliff',
     story: [
@@ -173,10 +173,14 @@ export function strike(config, mode = 'keyboard') {
   const seconds = config.windows.map((ms) => String(ms / 1000));
   const action = mode === 'touch' ? 'tap' : 'click the mouse button';
   const miss = mode === 'touch' ? 'Tap' : 'Click';
+  const flashes = config.windows.length;
+  const times = seconds
+    .map((sec, index) => `${sec} seconds for attack ${index + 1}`)
+    .join(', then ');
   return {
     heading: 'Kill the Witch',
     rules: [
-      `The screen will flash red three times. You must ${action} within ${seconds[0]} seconds for attack 1, then ${seconds[1]} for attack 2, then ${seconds[2]} for attack 3.`,
+      `The screen will flash red ${flashes} times. You must ${action} within ${times}.`,
       `${miss} too soon, or too late, and she stabs you. Each miss costs a heart.`,
     ],
     death: 'The witch’s blade finds you. Your strength is gone.',

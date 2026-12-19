@@ -7,13 +7,15 @@ import { mountJoystick } from '../touch/joystick.js';
 
 export const kind = 'challenge';
 
-// Which key answers a bullet aimed at each part of you.
-// top = head (duck), bottom = feet (jump), left = your left side, right = your right side.
-const KEY_FOR = { top: 's', bottom: 'w', left: 'd', right: 'a' };
+// The flashing box is where the bullet is coming toward, so press the opposite key:
+// top (head) → Space (duck), bottom (feet) → W (jump), left → D (right), right → A (left).
+const KEY_FOR = { top: ' ', bottom: 'w', left: 'd', right: 'a' };
+// Labels sit on the side you dodge *toward* (opposite the incoming flash).
+const KEY_LABEL = { top: 'W', bottom: 'SPACE', left: 'A', right: 'D' };
 const DIRECTIONS = Object.keys(KEY_FOR);
 
-// Stick flick → the same letters the keydown path already uses.
-const KEY_FROM_FLICK = { up: 'w', down: 's', left: 'a', right: 'd' };
+// Stick flick → the same keys the keydown path already uses.
+const KEY_FROM_FLICK = { up: 'w', down: ' ', left: 'a', right: 'd' };
 
 let lc = null;
 
@@ -41,7 +43,7 @@ async function run(root, ctx, copy) {
   const boxes = {};
   for (const direction of DIRECTIONS) {
     const box = el('div', `cliff-box cliff-${direction}`);
-    box.append(el('span', 'cliff-key', KEY_FOR[direction].toUpperCase()));
+    box.append(el('span', 'cliff-key', KEY_LABEL[direction]));
     boxes[direction] = box;
     arena.append(box);
   }
@@ -65,8 +67,9 @@ async function run(root, ctx, copy) {
 
   lc.on(window, 'keydown', (event) => {
     if (event.repeat) return;
-    const key = event.key.toLowerCase();
-    if (!'wasd'.includes(key) || key.length !== 1) return;
+    const key = event.key === ' ' ? ' ' : event.key.toLowerCase();
+    if (!['w', 'a', 'd', ' '].includes(key)) return;
+    if (key === ' ') event.preventDefault();
     active?.press(key, performance.now());
   });
 

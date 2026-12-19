@@ -11,8 +11,10 @@ const REGAIN_PAIRS = [
   [5, 12],
   [6, 14],
   [7, 16],
-  [8, 18],
 ];
+
+// Five flashes, in milliseconds: 0.34, 0.31, 0.28, 0.25, 0.235.
+const STRIKE_WINDOWS = [340, 310, 280, 250, 235];
 
 const NORMAL_KEYBOARD = {
   hearts: 3,
@@ -31,7 +33,7 @@ const NORMAL_KEYBOARD = {
   apparitions: { words: [5, 6, 7], showMsPerWord: 1000 },
   maze: { words: 12, seconds: 60 },
   regain: { pairs: REGAIN_PAIRS, showMsPerWord: 1500 },
-  strike: { windows: [250, 200, 180] },
+  strike: { windows: STRIKE_WINDOWS },
 };
 
 const HARD_KEYBOARD = {
@@ -50,7 +52,7 @@ const HARD_KEYBOARD = {
   apparitions: { words: [9, 10, 11, 12], showMsPerWord: 700 },
   maze: { words: 16, seconds: 45 },
   regain: { pairs: REGAIN_PAIRS, showMsPerWord: 1000 },
-  strike: { windows: [180, 150, 120] },
+  strike: { windows: STRIKE_WINDOWS },
 };
 
 export const difficulty = {
@@ -60,7 +62,7 @@ export const difficulty = {
     touch: {
       cliff: { windows: [660, 600, 540, 500, 470, 450] },
       fall: { ...NORMAL_KEYBOARD.fall, countdownMs: 840 },
-      strike: { windows: [310, 260, 235] },
+      strike: { windows: STRIKE_WINDOWS },
     },
   },
 
@@ -69,7 +71,7 @@ export const difficulty = {
     touch: {
       cliff: { windows: [420, 380, 340, 310, 285, 270, 260] },
       fall: { ...HARD_KEYBOARD.fall, countdownMs: 770 },
-      strike: { windows: [245, 215, 185] },
+      strike: { windows: STRIKE_WINDOWS },
     },
   },
 };

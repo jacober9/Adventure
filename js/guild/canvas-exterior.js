@@ -1,6 +1,6 @@
 // Living illustrated Canvas2D renderer for Bosmere Town Street Exterior.
 // Uses the 2000x750 painted artwork (/assets/guild-exterior.jpg) as base and brings it to life:
-// - 4 extracted hand-inked shop signs swinging cleanly from their iron bars
+// - 4 separate hanging shop signs, each chained to the underside of its iron bar
 // - Undulating Blacksmith forge flames, rising sparks, and flickering orange bounce light
 // - Volumetric chimney smoke drifting with the wind
 // - 5 flickering outdoor lanterns, cobblestone reflections, glowing Apothecary vials & Enchantment crystal shimmer
@@ -59,93 +59,74 @@ export const EXTERIOR_HOTSPOTS = [
   },
 ];
 
-// Pixel-verified sign cutouts in 2000x750 artwork space.
-// `poly` traces the wooden board; `hangers` cover the rings that swing with it.
-// Iron brackets stay in the static painting. `amp` is hinge pitch in radians.
+// Transparent sign PNGs. Each chain top is mapped onto a hang point on the
+// underside of that building's iron bar so both chains stay seated.
 const SIGN_DEFS = [
   {
     id: 'guild',
-    pivotX: 571,
-    pivotY: 387,
-    box: { x: 512, y: 384, w: 120, h: 100 },
-    poly: [
-      [520, 422], [523, 414], [534, 409], [548, 406], [560, 404], [571, 403],
-      [584, 404], [598, 407], [610, 411], [620, 417], [624, 426], [625, 446],
-      [622, 458], [612, 467], [598, 473], [584, 477], [570, 478], [554, 475],
-      [538, 470], [526, 463], [520, 453], [517, 440], [517, 428],
-    ],
-    hangers: [
-      { x: 540, y: 385, w: 17, h: 36 },
-      { x: 585, y: 385, w: 18, h: 36 },
-    ],
+    url: '/assets/signs/guild.png',
+    chainL: { x: 18.78, y: 8 },
+    chainR: { x: 149.94, y: 1 },
+    hangL: { x: 546, y: 398.8 },
+    hangR: { x: 606, y: 396.6 },
     phase: 0.2,
     freq: 1.05,
-    amp: 0.24,
+    amp: 0.3,
     glow: false,
   },
   {
     id: 'blacksmith',
-    pivotX: 686,
-    pivotY: 378,
-    box: { x: 636, y: 374, w: 98, h: 118 },
-    poly: [
-      [646, 416], [650, 408], [662, 403], [674, 399], [686, 398], [700, 400],
-      [712, 405], [722, 412], [726, 422], [727, 448], [725, 462], [716, 472],
-      [702, 479], [686, 484], [670, 481], [656, 474], [647, 464], [643, 450],
-      [643, 430],
-    ],
-    hangers: [
-      { x: 660, y: 376, w: 17, h: 38 },
-      { x: 696, y: 376, w: 18, h: 38 },
-    ],
+    url: '/assets/signs/blacksmith.png',
+    chainL: { x: 22.18, y: 2 },
+    chainR: { x: 139.36, y: 11 },
+    hangL: { x: 656, y: 387.6 },
+    hangR: { x: 708, y: 390.4 },
     phase: 1.5,
     freq: 0.92,
-    amp: 0.22,
+    amp: 0.26,
     glow: false,
   },
   {
     id: 'potions',
-    pivotX: 1473,
-    pivotY: 376,
-    box: { x: 1436, y: 372, w: 74, h: 106 },
-    poly: [
-      [1443, 410], [1447, 403], [1456, 398], [1466, 395], [1474, 394], [1484, 396],
-      [1494, 401], [1502, 408], [1505, 418], [1505, 440], [1502, 454], [1492, 463],
-      [1478, 469], [1466, 470], [1454, 465], [1445, 456], [1441, 444], [1441, 422],
-    ],
-    hangers: [
-      { x: 1451, y: 374, w: 16, h: 36 },
-      { x: 1479, y: 374, w: 16, h: 36 },
-    ],
+    url: '/assets/signs/potions.png',
+    chainL: { x: 19.18, y: 8 },
+    chainR: { x: 92.5, y: 0 },
+    hangL: { x: 1455, y: 391.3 },
+    hangR: { x: 1492, y: 388.3 },
     phase: 2.8,
     freq: 1.24,
-    amp: 0.28,
+    amp: 0.38,
     glow: false,
   },
   {
     id: 'enchantments',
-    pivotX: 1590,
-    pivotY: 346,
-    box: { x: 1540, y: 342, w: 100, h: 148 },
-    poly: [
-      [1549, 390], [1553, 382], [1564, 376], [1576, 372], [1590, 370], [1604, 373],
-      [1616, 378], [1626, 385], [1631, 394], [1632, 428], [1631, 452], [1624, 464],
-      [1610, 474], [1594, 481], [1580, 480], [1566, 474], [1554, 464], [1548, 452],
-      [1546, 424], [1546, 402],
-    ],
-    hangers: [
-      { x: 1561, y: 344, w: 18, h: 42 },
-      { x: 1601, y: 344, w: 18, h: 42 },
-    ],
+    url: '/assets/signs/enchantments.png',
+    chainL: { x: 31.81, y: 2 },
+    chainR: { x: 120.0, y: 7 },
+    hangL: { x: 1566, y: 362.1 },
+    hangR: { x: 1610, y: 365.6 },
     phase: 3.9,
     freq: 1.12,
-    amp: 0.26,
+    amp: 0.34,
     glow: true,
   },
 ];
 
+function signHangPose(def) {
+  const cdx = def.chainR.x - def.chainL.x;
+  const cdy = def.chainR.y - def.chainL.y;
+  const hdx = def.hangR.x - def.hangL.x;
+  const hdy = def.hangR.y - def.hangL.y;
+  return {
+    scale: Math.hypot(hdx, hdy) / Math.hypot(cdx, cdy),
+    rot: Math.atan2(hdy, hdx) - Math.atan2(cdy, cdx),
+    midX: (def.hangL.x + def.hangR.x) * 0.5,
+    midY: (def.hangL.y + def.hangR.y) * 0.5,
+  };
+}
+
 // Pixel-verified light & fire anchors
-const FORGE = { left: 921, right: 990, top: 460, bottom: 530, cx: 955, fireCx: 947, fireY: 527 };
+const FORGE = { left: 921, right: 990, top: 462, bottom: 530, cx: 955, fireCx: 944, fireY: 527 };
 const FORGE_FG_BOX = { x: 921, y: 516, w: 69, h: 15 };
 const LANTERNS = [
   { x: 262, y: 478, r: 108, phase: 0.5, weight: 0.92 },
@@ -159,174 +140,20 @@ const CHIMNEYS = [
   { x: 1144, y: 190, count: 5, scale: 0.55, alpha: 0.14 }, // Apothecary faint wisp
 ];
 
-function tracePolyPath(ctx, poly, ox = 0, oy = 0) {
-  ctx.beginPath();
-  for (let i = 0; i < poly.length; i += 1) {
-    const px = poly[i][0] + ox;
-    const py = poly[i][1] + oy;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-}
-
-function paintSignMask(ctx, def, ox, oy, dilate = 0) {
-  ctx.save();
-  ctx.fillStyle = '#fff';
-  ctx.strokeStyle = '#fff';
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  tracePolyPath(ctx, def.poly, ox, oy);
-  ctx.fill();
-  if (dilate > 0) {
-    ctx.lineWidth = dilate * 2;
-    ctx.stroke();
-  }
-  for (const h of def.hangers) {
-    const x = h.x + ox;
-    const y = h.y + oy;
-    if (dilate > 0) {
-      // Grow sideways and down; keep the top tight so the iron bar stays intact.
-      ctx.fillRect(x - dilate, y - Math.min(1.5, dilate * 0.35), h.w + dilate * 2, h.h + dilate * 1.15);
-    } else {
-      ctx.fillRect(x, y, h.w, h.h);
-    }
-  }
-  ctx.restore();
-}
-
-/**
- * Cover the rest-pose sign with nearby background pixels so a swing never
- * leaves a ghost of the original board or hanging rings.
- */
-function buildSignPatch(img, def, pad = 12) {
-  const { box } = def;
-  const sx = Math.max(0, box.x - pad);
-  const sy = Math.max(0, box.y - pad);
-  const pw = Math.min(img.width - sx, box.w + pad * 2);
-  const ph = Math.min(img.height - sy, box.h + pad * 2);
-
-  const src = makeOffscreen(pw, ph);
-  src.ctx.drawImage(img, sx, sy, pw, ph, 0, 0, pw, ph);
-  const pixels = src.ctx.getImageData(0, 0, pw, ph);
-  const data = pixels.data;
-
-  const maskCanvas = makeOffscreen(pw, ph);
-  paintSignMask(maskCanvas.ctx, def, -sx, -sy, 3.2);
-  const mask = maskCanvas.ctx.getImageData(0, 0, pw, ph).data;
-  const hole = new Uint8Array(pw * ph);
-  for (let i = 0; i < hole.length; i += 1) hole[i] = mask[i * 4 + 3] > 24 ? 1 : 0;
-
-  // Fill each hole run from the real background pixels on either side of that row.
-  // The swing only uncovers a thin rim, so matching the local edge color matters
-  // more than inventing texture in the middle of the hidden board.
-  const filled = new Uint8ClampedArray(data);
-  const sampleAt = (x, y) => {
-    const i = (y * pw + x) * 4;
-    return [data[i], data[i + 1], data[i + 2]];
-  };
-  for (let y = 0; y < ph; y += 1) {
-    let x = 0;
-    while (x < pw) {
-      if (!hole[y * pw + x]) {
-        x += 1;
-        continue;
-      }
-      const x0 = x;
-      while (x < pw && hole[y * pw + x]) x += 1;
-      const x1 = x - 1;
-      let left = null;
-      let right = null;
-      if (x0 > 0) left = sampleAt(x0 - 1, y);
-      if (x1 < pw - 1) right = sampleAt(x1 + 1, y);
-      if (!left && !right) {
-        for (let yy = y - 1; yy >= 0 && !left; yy -= 1) {
-          if (!hole[yy * pw + x0]) left = sampleAt(x0, yy);
-        }
-        for (let yy = y + 1; yy < ph && !right; yy += 1) {
-          if (!hole[yy * pw + x0]) right = sampleAt(x0, yy);
-        }
-      }
-      const a = left || right || [90, 78, 68];
-      const b = right || left || a;
-      const span = Math.max(1, x1 - x0 + 1);
-      for (let xx = x0; xx <= x1; xx += 1) {
-        const t = (xx - x0 + 0.5) / span;
-        const di = (y * pw + xx) * 4;
-        filled[di] = Math.round(a[0] * (1 - t) + b[0] * t);
-        filled[di + 1] = Math.round(a[1] * (1 - t) + b[1] * t);
-        filled[di + 2] = Math.round(a[2] * (1 - t) + b[2] * t);
-        filled[di + 3] = 255;
-      }
-    }
-  }
-
-  // The lower rim is the part a swing most often reveals. Pull those pixels
-  // toward the wall directly beneath the board so a left-right blend cannot
-  // leave a muddy underline.
-  for (let y = 0; y < ph; y += 1) {
-    for (let x = 0; x < pw; x += 1) {
-      const idx = y * pw + x;
-      if (!hole[idx]) continue;
-      let belowY = -1;
-      for (let yy = y + 1; yy < Math.min(ph, y + 7); yy += 1) {
-        if (!hole[yy * pw + x]) {
-          belowY = yy;
-          break;
-        }
-      }
-      if (belowY < 0) continue;
-      const dist = belowY - y;
-      const wgt = Math.max(0, 1 - (dist - 1) / 5);
-      if (wgt <= 0) continue;
-      const di = idx * 4;
-      const si = (belowY * pw + x) * 4;
-      filled[di] = Math.round(filled[di] * (1 - wgt) + data[si] * wgt);
-      filled[di + 1] = Math.round(filled[di + 1] * (1 - wgt) + data[si + 1] * wgt);
-      filled[di + 2] = Math.round(filled[di + 2] * (1 - wgt) + data[si + 2] * wgt);
-    }
-  }
-
-  const raw = makeOffscreen(pw, ph);
-  const out = raw.ctx.createImageData(pw, ph);
-  out.data.set(filled);
-  raw.ctx.putImageData(out, 0, 0);
-
-  const patch = makeOffscreen(pw, ph);
-  patch.ctx.filter = 'blur(0.7px)';
-  patch.ctx.drawImage(maskCanvas.canvas, 0, 0);
-  patch.ctx.filter = 'none';
-  patch.ctx.globalCompositeOperation = 'source-in';
-  patch.ctx.drawImage(raw.canvas, 0, 0);
-
-  return { canvas: patch.canvas, x: sx, y: sy };
-}
-
-function buildSignAssets(img) {
-  return SIGN_DEFS.map((def) => {
-    const { x, y, w, h } = def.box;
-
-    const alphaMask = makeOffscreen(w, h);
-    alphaMask.ctx.filter = 'blur(0.55px)';
-    paintSignMask(alphaMask.ctx, def, -x, -y, 1.1);
-    alphaMask.ctx.filter = 'none';
-
-    const sprite = makeOffscreen(w, h);
-    sprite.ctx.drawImage(alphaMask.canvas, 0, 0);
-    sprite.ctx.globalCompositeOperation = 'source-in';
-    sprite.ctx.drawImage(img, x, y, w, h, 0, 0, w, h);
-
-    const patch = buildSignPatch(img, def);
-
-    return {
-      def,
-      sprite: sprite.canvas,
-      spriteX: x,
-      spriteY: y,
-      patch: patch.canvas,
-      patchX: patch.x,
-      patchY: patch.y,
+/** Pre-load the 4 dedicated transparent sign PNGs and notify once all settle. */
+function loadSignImages(onReady) {
+  let remaining = SIGN_DEFS.length;
+  const loaded = SIGN_DEFS.map((def) => {
+    const img = new Image();
+    img.decoding = 'async';
+    const done = () => {
+      remaining -= 1;
+      if (remaining === 0) onReady(loaded);
     };
+    img.onload = done;
+    img.onerror = done;
+    img.src = def.url;
+    return { def, img };
   });
 }
 
@@ -447,11 +274,15 @@ export function createExteriorRenderer() {
   img.onload = () => {
     if (disposed) return;
     art = img;
-    signs = buildSignAssets(img);
     forgeFg = buildForgeForeground(img);
     loaded = true;
   };
   img.src = ART_URL;
+
+  loadSignImages((loadedSigns) => {
+    if (disposed) return;
+    signs = loadedSigns;
+  });
 
   const rng = makeRng(91234);
   const sparks = Array.from({ length: 14 }, () => ({
@@ -578,44 +409,59 @@ export function createExteriorRenderer() {
     ctx.drawImage(arcaneGlow, 1814, 568, 84, 84);
     ctx.restore();
 
-    // 8. Shop signs hinging back and forth on their horizontal bars.
-    // Two rings on a bar can tip toward and away from the wall; they cannot
-    // rotate sideways in the picture plane.
+    // 8. Separate hanging shop signs, both chains seated on the underside of each bar
     if (signs) {
       for (const s of signs) {
-        const { def, sprite, spriteX, spriteY, patch, patchX, patchY } = s;
-        const pitch =
-          (breeze * def.amp * 0.5 + Math.sin(time * def.freq + def.phase) * def.amp) * motion;
-        const scaleY = Math.cos(pitch);
+        const { def, img: signImg } = s;
+        if (!signImg.complete || !signImg.naturalWidth) continue;
 
-        ctx.drawImage(patch, patchX, patchY);
+        const pose = signHangPose(def);
+        const pitch =
+          (breeze * def.amp * 0.65 + Math.sin(time * def.freq + def.phase) * def.amp * 0.55) *
+          motion;
+        const scaleY = Math.cos(pitch);
+        const srcW = signImg.naturalWidth;
+        const srcH = signImg.naturalHeight;
+        const drawnW = srcW * pose.scale;
+        const drawnH = srcH * pose.scale;
+
+        // Subtle soft shadow behind the hanging sign for depth against the wall
+        ctx.save();
+        ctx.globalAlpha = 0.2;
+        ctx.fillStyle = '#120b07';
+        ctx.beginPath();
+        ctx.ellipse(
+          pose.midX + 4,
+          pose.midY + drawnH * 0.56 * scaleY,
+          drawnW * 0.4,
+          drawnH * 0.34 * scaleY,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.restore();
 
         ctx.save();
-        ctx.translate(def.pivotX, def.pivotY);
+        // Pitch from the hang line so the chains stay on the bar while the board swings
+        ctx.translate(pose.midX, pose.midY);
         ctx.scale(1, scaleY);
-        ctx.drawImage(sprite, spriteX - def.pivotX, spriteY - def.pivotY);
+        ctx.translate(-pose.midX, -pose.midY);
+        ctx.translate(def.hangL.x, def.hangL.y);
+        ctx.rotate(pose.rot);
+        ctx.scale(pose.scale, pose.scale);
+        ctx.translate(-def.chainL.x, -def.chainL.y);
+        ctx.drawImage(signImg, 0, 0);
 
-        if (Math.abs(pitch) > 0.012) {
-          ctx.beginPath();
-          for (let i = 0; i < def.poly.length; i += 1) {
-            const dx = def.poly[i][0] - def.pivotX;
-            const dy = def.poly[i][1] - def.pivotY;
-            if (i === 0) ctx.moveTo(dx, dy);
-            else ctx.lineTo(dx, dy);
-          }
-          ctx.closePath();
-          const tip = Math.sin(pitch);
-          ctx.fillStyle =
-            tip < 0
-              ? `rgba(14, 10, 8, ${Math.min(0.14, -tip * 0.42).toFixed(3)})`
-              : `rgba(255, 224, 182, ${Math.min(0.09, tip * 0.26).toFixed(3)})`;
-          ctx.fill();
-        }
-
+        // Pulsing crystal shimmer swinging *with* the Enchantments sign
         if (def.glow) {
+          ctx.save();
           ctx.globalCompositeOperation = 'lighter';
           ctx.globalAlpha = 0.28 * vFlick;
-          ctx.drawImage(arcaneGlow, -42, 22, 84, 92);
+          const gW = srcW * 0.92;
+          const gH = srcH * 0.62;
+          ctx.drawImage(arcaneGlow, srcW * 0.5 - gW * 0.5, srcH * 0.42 - gH * 0.5, gW, gH);
+          ctx.restore();
         }
         ctx.restore();
       }

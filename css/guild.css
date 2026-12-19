@@ -1,0 +1,956 @@
+/* Adventurers' Guild Hub — panoramic interior/exterior, ambient FX, dialogue bar, modals */
+
+.scene-hub {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--night);
+}
+
+.landing-returning {
+  position: absolute;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: var(--text-small);
+  border-bottom-color: transparent;
+}
+
+.landing-returning:hover {
+  color: var(--parchment);
+  border-bottom-color: var(--quiet);
+}
+
+.guild-loot-note {
+  margin-top: 1.4rem;
+  font-size: var(--text-small);
+  font-style: italic;
+  color: var(--spirit);
+}
+
+/* ---------- Quest Result ---------- */
+
+.quest-result {
+  text-align: center;
+}
+
+.result-title {
+  margin: 0.25rem 0 1.4rem;
+  font-size: clamp(1.9rem, 3.6vw, 2.7rem);
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.result-stats {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1.2rem;
+  margin: 1.2rem 0 1.6rem;
+}
+
+.result-stat {
+  min-width: 7rem;
+  padding: 0.8rem 1rem;
+  background: rgba(26, 20, 16, 0.72);
+  border: 1px solid rgba(138, 126, 106, 0.35);
+  display: grid;
+  gap: 0.2rem;
+}
+
+.result-stat-label {
+  font-size: 0.78rem;
+}
+
+.result-stat-value {
+  font-size: 1.7rem;
+  color: var(--spirit);
+  line-height: 1.1;
+}
+
+.result-section {
+  margin: 1.4rem auto;
+  max-width: 28rem;
+}
+
+.result-section h3 {
+  margin: 0 0 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.result-drops {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.result-drops li {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.35rem 0.75rem;
+  background: rgba(26, 20, 16, 0.55);
+  border-bottom: 1px solid rgba(138, 126, 106, 0.22);
+}
+
+.result-callout {
+  margin: 1.4rem auto;
+  padding: 0.75rem 1rem;
+  max-width: 30rem;
+  border: 1px solid rgba(140, 211, 245, 0.42);
+  background: rgba(18, 36, 48, 0.45);
+  color: #bde6fb;
+  font-size: var(--text-small);
+}
+
+.result-metrics {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+}
+
+.result-metric {
+  display: grid;
+  gap: 0.1rem;
+  font-size: 0.88rem;
+}
+
+.result-metric b {
+  font-size: 1.25rem;
+  color: var(--parchment);
+}
+
+/* ---------- Panoramic Viewport ---------- */
+
+.guild-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: grab;
+  background: #120c08;
+}
+
+.guild-viewport:active {
+  cursor: grabbing;
+}
+
+.guild-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.guild-hotspots-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.guild-hotspot-btn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
+  border-radius: 6px;
+}
+
+.guild-hotspot-btn:focus-visible {
+  outline: 1px solid rgba(240, 215, 140, 0.72);
+  outline-offset: 2px;
+}
+
+.guild-hotspot-btn.is-dimmed {
+  pointer-events: none;
+}
+
+/* Subtle transition veil between Interior and Exterior */
+.guild-area-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: #0c0a09;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 320ms var(--ease-smoke);
+}
+
+.guild-area-veil.is-in {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Panning arrow buttons */
+.guild-pan-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 12;
+  width: 2.75rem;
+  height: 4.5rem;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: rgba(16, 12, 9, 0.42);
+  color: var(--parchment);
+  font-size: 2.4rem;
+  line-height: 1;
+  opacity: 0.55;
+  transition: opacity 180ms var(--ease-smoke), background 180ms var(--ease-smoke);
+}
+
+.guild-pan-btn[hidden] {
+  display: none;
+}
+
+.guild-pan-btn:hover,
+.guild-pan-btn:focus-visible {
+  opacity: 0.95;
+  background: rgba(26, 20, 16, 0.72);
+}
+
+.guild-pan-left {
+  left: 0;
+  border-radius: 0 0.4rem 0.4rem 0;
+}
+
+.guild-pan-right {
+  right: 0;
+  border-radius: 0.4rem 0 0 0.4rem;
+}
+
+/* Corner Mute Toggle */
+.guild-mute-btn {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  z-index: 18;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  background: rgba(26, 20, 16, 0.72);
+  border: 1px solid rgba(138, 126, 106, 0.42);
+  border-radius: 999px;
+  color: var(--parchment);
+  opacity: 0.78;
+  transition: opacity 180ms var(--ease-smoke), border-color 180ms var(--ease-smoke);
+}
+
+.guild-mute-btn:hover,
+.guild-mute-btn:focus-visible {
+  opacity: 1;
+  border-color: var(--spirit);
+}
+
+.guild-mute-btn.is-muted {
+  color: var(--quiet);
+}
+
+.guild-mute-btn svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* Top-center quiet location ribbon */
+.guild-location {
+  position: absolute;
+  top: 1.05rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  padding: 0.25rem 1rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.16em;
+  color: rgba(231, 220, 196, 0.82);
+  background: rgba(16, 12, 9, 0.56);
+  border-bottom: 1px solid rgba(138, 126, 106, 0.35);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Subtle bottom hover nameplate (no noisy floating pills over the art) */
+.guild-nameplate {
+  position: absolute;
+  bottom: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  padding: 0.28rem 1.05rem;
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+  color: var(--spirit);
+  background: rgba(16, 12, 9, 0.78);
+  border: 1px solid rgba(240, 215, 140, 0.32);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms var(--ease-smoke);
+  white-space: nowrap;
+}
+
+.guild-nameplate.is-shown {
+  opacity: 1;
+}
+
+/* ---------- Dialogue Bar ---------- */
+
+.guild-dialogue {
+  position: absolute;
+  bottom: 1.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(40rem, calc(100vw - 24rem));
+  min-width: 20rem;
+  z-index: 16;
+  padding: 1rem 1.35rem;
+  background: rgba(20, 15, 11, 0.92);
+  border: 1px solid rgba(182, 148, 86, 0.48);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.58);
+}
+
+.guild-dialogue-speaker {
+  margin: 0 0 0.35rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  color: var(--spirit);
+}
+
+.guild-dialogue-text {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.52;
+  color: var(--parchment);
+}
+
+.guild-dialogue-actions {
+  margin-top: 0.7rem;
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+  align-items: center;
+}
+
+.guild-dialogue-hint {
+  font-size: 0.85rem;
+  font-style: italic;
+  color: #a8dcf7;
+}
+
+/* ---------- Modal Shell ---------- */
+
+.guild-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(10, 8, 7, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.guild-modal {
+  position: relative;
+  width: min(46rem, 100%);
+  max-height: min(88vh, 52rem);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #1f1813 0%, #16110d 100%);
+  border: 1px solid rgba(164, 134, 82, 0.5);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+
+.guild-modal.is-wide {
+  width: min(54rem, 100%);
+}
+
+.guild-modal.is-narrow {
+  width: min(30rem, 100%);
+}
+
+.guild-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem 1.4rem 0.9rem;
+  border-bottom: 1px solid rgba(138, 126, 106, 0.28);
+  flex-shrink: 0;
+}
+
+.guild-modal-title {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.guild-modal-subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: var(--quiet);
+}
+
+.guild-modal-close {
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(138, 126, 106, 0.3);
+  background: transparent;
+  color: var(--quiet);
+  font-size: 1.5rem;
+  line-height: 1;
+  transition: color 160ms var(--ease-smoke), border-color 160ms var(--ease-smoke);
+}
+
+.guild-modal-close:hover,
+.guild-modal-close:focus-visible {
+  color: var(--parchment);
+  border-color: var(--parchment);
+}
+
+.guild-modal-body {
+  padding: 1.2rem 1.4rem 1.4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ---------- Shared Panel Controls ---------- */
+
+.gp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.48rem 1rem;
+  border: 1px solid rgba(164, 134, 82, 0.55);
+  background: rgba(46, 35, 25, 0.85);
+  color: var(--parchment);
+  font-size: 0.9rem;
+  transition: border-color 160ms var(--ease-smoke), background 160ms var(--ease-smoke);
+}
+
+.gp-btn:hover:not(:disabled),
+.gp-btn:focus-visible:not(:disabled) {
+  border-color: var(--spirit);
+  background: rgba(68, 52, 36, 0.95);
+  color: var(--spirit);
+}
+
+.gp-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gp-btn-primary {
+  background: rgba(122, 86, 36, 0.52);
+  border-color: rgba(240, 215, 140, 0.68);
+  color: var(--spirit);
+}
+
+.gp-btn-orb {
+  background: rgba(28, 68, 96, 0.6);
+  border-color: rgba(140, 211, 245, 0.72);
+  color: #d6f1ff;
+}
+
+.gp-btn-orb:hover:not(:disabled) {
+  border-color: #ffffff;
+  background: rgba(40, 92, 128, 0.85);
+  color: #ffffff;
+}
+
+.gp-btn-quiet {
+  background: transparent;
+  border-color: rgba(138, 126, 106, 0.35);
+  color: var(--quiet);
+}
+
+.gp-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.1rem;
+  border-bottom: 1px solid rgba(138, 126, 106, 0.25);
+}
+
+.gp-tab {
+  padding: 0.5rem 0.95rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--quiet);
+  font-size: 0.92rem;
+}
+
+.gp-tab.is-active {
+  color: var(--spirit);
+  border-bottom-color: var(--spirit);
+}
+
+.gp-gold {
+  color: var(--spirit);
+  font-family: var(--font-numbers);
+  font-variant-numeric: lining-nums;
+  font-weight: 500;
+}
+
+.gp-badge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  border: 1px solid rgba(138, 126, 106, 0.45);
+  color: var(--quiet);
+}
+
+.gp-badge.is-story {
+  border-color: rgba(240, 215, 140, 0.5);
+  color: var(--spirit);
+}
+
+.gp-badge.is-exam {
+  border-color: rgba(140, 211, 245, 0.6);
+  color: #b7e6fc;
+}
+
+.gp-empty {
+  color: var(--quiet);
+  font-style: italic;
+  margin: 0.5rem 0;
+}
+
+.gp-feedback {
+  margin: 0.6rem 0 0;
+  font-size: 0.88rem;
+  font-style: italic;
+  color: var(--spirit);
+}
+
+.gp-feedback.is-error {
+  color: #e27878;
+}
+
+/* ---------- Identify Orb Panel ---------- */
+
+.orb-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.orb-rank-block {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.orb-rank-crest {
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-numbers);
+  font-size: 1.9rem;
+  font-weight: 500;
+  color: #d6f1ff;
+  background: radial-gradient(circle at 35% 30%, #2f6c96, #132c40);
+  border: 2px solid rgba(140, 211, 245, 0.72);
+  box-shadow: 0 0 18px rgba(120, 200, 245, 0.28);
+}
+
+.orb-progress-wrap {
+  margin: 0.6rem 0 1.2rem;
+}
+
+.orb-progress-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  margin-bottom: 0.35rem;
+}
+
+.orb-progress-track {
+  height: 0.55rem;
+  background: rgba(12, 10, 9, 0.75);
+  border: 1px solid rgba(138, 126, 106, 0.38);
+  overflow: hidden;
+}
+
+.orb-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #53a8d8, #a7e1fa);
+  transition: width 360ms var(--ease-smoke);
+}
+
+.orb-exam-box {
+  padding: 0.9rem 1rem;
+  margin-bottom: 1.2rem;
+  background: rgba(18, 34, 46, 0.55);
+  border: 1px solid rgba(140, 211, 245, 0.35);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.orb-exam-box.is-unlocked {
+  border-color: rgba(140, 211, 245, 0.78);
+  background: rgba(20, 44, 62, 0.75);
+}
+
+.orb-exam-oath {
+  margin: 0.25rem 0 0;
+  font-size: 0.84rem;
+  color: #bde4f8;
+}
+
+.orb-stats-grid {
+  display: grid;
+  grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr);
+  gap: 1.2rem;
+  align-items: center;
+}
+
+.orb-radar {
+  width: 100%;
+  max-width: 14rem;
+  margin: 0 auto;
+  display: block;
+}
+
+.orb-meter-list {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.orb-meter-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.88rem;
+  margin-bottom: 0.2rem;
+}
+
+.orb-meter-track {
+  height: 0.45rem;
+  background: rgba(12, 10, 9, 0.7);
+  border: 1px solid rgba(138, 126, 106, 0.25);
+}
+
+.orb-meter-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #8a7e6a, #7ec8ef);
+}
+
+.orb-meter-best {
+  font-size: 0.76rem;
+  color: var(--quiet);
+  margin-top: 0.12rem;
+}
+
+.orb-footer {
+  margin-top: 1.2rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(138, 126, 106, 0.22);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.86rem;
+}
+
+/* ---------- Quest Board Panel ---------- */
+
+.quest-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.quest-card {
+  padding: 1rem 1.1rem;
+  background: rgba(38, 29, 21, 0.72);
+  border: 1px solid rgba(138, 126, 106, 0.35);
+}
+
+.quest-card.is-locked {
+  opacity: 0.62;
+}
+
+.quest-card-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.quest-card-title {
+  margin: 0;
+  font-size: 1.18rem;
+  font-weight: 400;
+}
+
+.quest-card-blurb {
+  margin: 0.35rem 0 0.75rem;
+  font-size: 0.88rem;
+  color: rgba(231, 220, 196, 0.82);
+}
+
+.quest-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.quest-tier-btn {
+  padding: 0.38rem 0.8rem;
+  border: 1px solid rgba(138, 126, 106, 0.45);
+  background: rgba(20, 15, 11, 0.65);
+  color: var(--parchment);
+  font-size: 0.84rem;
+}
+
+.quest-tier-btn.is-selected {
+  border-color: var(--spirit);
+  background: rgba(112, 82, 34, 0.5);
+  color: var(--spirit);
+}
+
+.quest-tier-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.quest-preview {
+  margin-top: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  background: rgba(16, 12, 9, 0.62);
+  border-top: 1px solid rgba(138, 126, 106, 0.25);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.quest-rewards {
+  font-size: 0.84rem;
+  color: rgba(231, 220, 196, 0.9);
+}
+
+.quest-loadout-bar {
+  margin-top: 1.1rem;
+  padding: 0.65rem 0.9rem;
+  font-size: 0.82rem;
+  color: var(--quiet);
+  background: rgba(16, 12, 9, 0.58);
+  border: 1px solid rgba(138, 126, 106, 0.22);
+}
+
+/* ---------- Inventory Panel ---------- */
+
+.inv-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.inv-slot {
+  padding: 0.75rem 0.85rem;
+  background: rgba(26, 20, 16, 0.78);
+  border: 1px solid rgba(164, 134, 82, 0.38);
+  display: grid;
+  gap: 0.25rem;
+  align-content: space-between;
+}
+
+.inv-slot-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  color: var(--quiet);
+}
+
+.inv-slot-name {
+  font-size: 0.96rem;
+  color: var(--parchment);
+}
+
+.inv-slot-effect {
+  font-size: 0.78rem;
+  color: var(--spirit);
+}
+
+.inv-section {
+  margin-top: 1.1rem;
+}
+
+.inv-section h3 {
+  margin: 0 0 0.55rem;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--quiet);
+}
+
+.inv-list {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.inv-row {
+  padding: 0.65rem 0.85rem;
+  background: rgba(34, 26, 19, 0.68);
+  border: 1px solid rgba(138, 126, 106, 0.25);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.inv-row-meta {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.inv-row-name {
+  font-size: 0.98rem;
+}
+
+.inv-row-desc {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  color: var(--quiet);
+}
+
+.inv-row-effect {
+  font-size: 0.78rem;
+  color: var(--spirit);
+}
+
+.inv-relic-row {
+  border-color: rgba(143, 29, 44, 0.45);
+  background: rgba(42, 22, 24, 0.36);
+}
+
+/* ---------- Shop Panel ---------- */
+
+.shop-purse {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.85rem;
+  font-size: 0.92rem;
+}
+
+.shop-greeting {
+  margin: 0 0 0.9rem;
+  font-size: 0.9rem;
+  font-style: italic;
+  color: rgba(231, 220, 196, 0.82);
+}
+
+.shop-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+/* ---------- Narrow / Desktop adjustments ---------- */
+
+@media (max-width: 760px) {
+  .orb-stats-grid {
+    grid-template-columns: 1fr;
+  }
+  .inv-slots {
+    grid-template-columns: 1fr;
+  }
+  .guild-dialogue {
+    width: calc(100vw - 2rem);
+    min-width: 0;
+  }
+}
+
+/* ---------- Touch / Mobile Overrides ---------- */
+
+html.input-touch .guild-pan-btn {
+  width: 2.75rem;
+  height: 4rem;
+}
+
+html.input-touch .guild-mute-btn {
+  top: calc(0.75rem + var(--touch-safe-top));
+  right: calc(0.75rem + var(--touch-safe-right));
+  width: 44px;
+  height: 44px;
+}
+
+html.input-touch .guild-location {
+  top: calc(0.85rem + var(--touch-safe-top));
+  font-size: 0.72rem;
+}
+
+html.input-touch .guild-nameplate {
+  display: none;
+}
+
+html.input-touch .guild-dialogue {
+  left: calc(0.75rem + var(--touch-safe-left));
+  right: calc(0.75rem + var(--touch-safe-right));
+  bottom: calc(var(--touch-hud-clearance) + var(--touch-safe-bottom));
+  transform: none;
+  width: auto;
+  min-width: 0;
+  padding: 0.85rem 1rem;
+}
+
+html.input-touch .guild-modal-backdrop {
+  padding:
+    calc(0.5rem + var(--touch-safe-top))
+    calc(0.5rem + var(--touch-safe-right))
+    calc(0.5rem + var(--touch-safe-bottom))
+    calc(0.5rem + var(--touch-safe-left));
+}
+
+html.input-touch .guild-modal {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+}
+
+html.input-touch .guild-modal-close {
+  width: 44px;
+  height: 44px;
+}
+
+html.input-touch .guild-modal-body {
+  padding: 1rem 1rem calc(1.25rem + var(--touch-safe-bottom));
+}
+
+html.input-touch .gp-btn,
+html.input-touch .quest-tier-btn,
+html.input-touch .gp-tab {
+  min-height: 44px;
+}

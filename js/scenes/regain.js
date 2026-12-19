@@ -96,6 +96,7 @@ async function run(root, ctx, copy) {
 
           if (targetSet.has(button.textContent)) {
             button.classList.add('is-found');
+            ctx.recordMetric?.('regain', { inc_correctPicks: 1 });
             found += 1;
             prompt.textContent = `Select the ${count} you memorized: ${found} of ${count}`;
             if (found === count) {
@@ -107,6 +108,7 @@ async function run(root, ctx, copy) {
 
           // A wrong word costs a heart. The round carries on, unless that was your last heart.
           button.classList.add('is-wrong');
+          ctx.recordMetric?.('regain', { inc_wrongPicks: 1 });
           const left = ctx.damage(1, { defer: true });
           if (left === 0) {
             grid.classList.add('is-locked');
@@ -122,6 +124,10 @@ async function run(root, ctx, copy) {
       );
     });
 
+    ctx.recordMetric?.('regain', {
+      inc_rounds: 1,
+      inc_cleared: cleared ? 1 : 0,
+    });
     if (!cleared) {
       laughter?.stop();
       failWith(root, lc, copy.death, () => ctx.die());
@@ -133,7 +139,9 @@ async function run(root, ctx, copy) {
   // Your eyes begin to clear.
   laughter?.stop();
   arena.remove();
-  await readPages(root, lc, [{ paragraphs: copy.outro }], { cta: 'Continue' });
+  if (ctx.questId === 'witch' && !ctx.isRankExam) {
+    await readPages(root, lc, [{ paragraphs: copy.outro }], { cta: 'Continue' });
+  }
   ctx.clear();
 }
 

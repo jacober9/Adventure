@@ -55,6 +55,34 @@ const HARD_KEYBOARD = {
   strike: { windows: STRIKE_WINDOWS },
 };
 
+const NIGHTMARE_REGAIN_PAIRS = [
+  [5, 12],
+  [6, 14],
+  [7, 16],
+  [8, 18],
+];
+
+const NIGHTMARE_STRIKE_WINDOWS = [290, 265, 240, 220, 205, 190];
+
+const NIGHTMARE_KEYBOARD = {
+  hearts: 1,
+  cliff: { windows: [230, 200, 175, 155, 140, 125, 115, 105] },
+  fall: {
+    startSpeed: 120,
+    branches: 7,
+    countdownMs: 630,
+    safeSpeed: 32,
+    severeSpeed: 42,
+    bestBrake: 18,
+    missPenalty: 16,
+  },
+  gather: { count: 14, seconds: 40 },
+  apparitions: { words: [10, 11, 12, 13], showMsPerWord: 600 },
+  maze: { words: 18, seconds: 42 },
+  regain: { pairs: NIGHTMARE_REGAIN_PAIRS, showMsPerWord: 850 },
+  strike: { windows: NIGHTMARE_STRIKE_WINDOWS },
+};
+
 export const difficulty = {
   normal: {
     keyboard: NORMAL_KEYBOARD,
@@ -72,6 +100,15 @@ export const difficulty = {
       cliff: { windows: [420, 380, 340, 310, 285, 270, 260] },
       fall: { ...HARD_KEYBOARD.fall, countdownMs: 770 },
       strike: { windows: STRIKE_WINDOWS },
+    },
+  },
+
+  nightmare: {
+    keyboard: NIGHTMARE_KEYBOARD,
+    touch: {
+      cliff: { windows: [360, 330, 305, 285, 270, 255, 245, 235] },
+      fall: { ...NIGHTMARE_KEYBOARD.fall, countdownMs: 700 },
+      strike: { windows: [320, 295, 270, 250, 235, 220] },
     },
   },
 };

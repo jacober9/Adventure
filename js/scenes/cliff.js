@@ -103,10 +103,23 @@ async function run(root, ctx, copy) {
         muzzleFlash();
         startedAt = performance.now();
         active = {
-          press: (key, now) =>
-            settle(key === KEY_FOR[direction] && now - startedAt <= windowMs ? 'dodged' : 'missed'),
+          press: (key, now) => {
+            const elapsed = now - startedAt;
+            const effectiveWindow = windowMs + (ctx.focusBonusMs || 0);
+            const outcome = key === KEY_FOR[direction] && elapsed <= effectiveWindow ? 'dodged' : 'missed';
+            ctx.recordMetric?.('cliff', {
+              inc_attempts: 1,
+              inc_dodged: outcome === 'dodged' ? 1 : 0,
+              reactionMs: outcome === 'dodged' ? elapsed : undefined,
+              windowMs: windowMs,
+            });
+            settle(outcome);
+          },
         };
-        alarm = lc.timeout(() => settle('missed'), windowMs);
+        alarm = lc.timeout(() => {
+          ctx.recordMetric?.('cliff', { inc_attempts: 1, windowMs });
+          settle('missed');
+        }, windowMs + (ctx.focusBonusMs || 0));
       });
     });
   }

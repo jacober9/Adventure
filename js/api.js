@@ -29,10 +29,10 @@ async function request(path, { method = 'GET', body } = {}) {
 }
 
 /** Create an adventurer after the first clear. Sets the session cookie. */
-export function signup({ name, passcode, xp }) {
+export function signup({ name, passcode, xp, metrics }) {
   return request('/api/adventurers', {
     method: 'POST',
-    body: { name, passcode, xp },
+    body: { name, passcode, xp, metrics },
   });
 }
 
@@ -97,5 +97,55 @@ export function resetPasscode({ token, passcode }) {
   return request('/api/recovery/reset', {
     method: 'POST',
     body: { token, passcode },
+  });
+}
+
+/** Full guild state: adventurer, stats, inventory, quests, rank exam eligibility. */
+export function getGuildState() {
+  return request('/api/guild/state');
+}
+
+/** Mark Maren's first-visit onboarding complete. */
+export function completeGuildIntro() {
+  return request('/api/guild/intro-complete', { method: 'POST' });
+}
+
+/** Complete a quest run or rank-up exam and bank rewards/stats. */
+export function completeRun(payload) {
+  return request('/api/runs/complete', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+/** Equip or unequip an item in a gear slot ('weapon' | 'armor' | 'enchantment'). */
+export function equipItem(slot, itemId) {
+  return request('/api/inventory/equip', {
+    method: 'POST',
+    body: { slot, itemId },
+  });
+}
+
+/** Buy an item from its shop. */
+export function buyItem(itemId, quantity = 1) {
+  return request('/api/shop/buy', {
+    method: 'POST',
+    body: { itemId, quantity },
+  });
+}
+
+/** Sell an owned material or unequipped item for gold. */
+export function sellItem(itemId, quantity = 1) {
+  return request('/api/shop/sell', {
+    method: 'POST',
+    body: { itemId, quantity },
+  });
+}
+
+/** Consume one potion during an active challenge. */
+export function consumePotion(itemId) {
+  return request('/api/potions/consume', {
+    method: 'POST',
+    body: { itemId },
   });
 }

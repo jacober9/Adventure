@@ -86,6 +86,17 @@ html.input-touch .hud-hearts {
   transform-origin: left bottom;
 }
 
+html.input-touch .hud-potions {
+  gap: 0.35rem;
+  margin-top: 0.2rem;
+}
+
+html.input-touch .hud-potion-btn {
+  min-height: 44px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.82rem;
+}
+
 /* ---------- Story scenes & challenge intro pages ---------- */
 
 /* Vertically center short story pages while scrolling long ones cleanly from the top. */

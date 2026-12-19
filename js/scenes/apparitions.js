@@ -101,6 +101,7 @@ async function run(root, ctx, copy) {
 
           if (button.textContent === words[next]) {
             button.classList.add('is-found');
+            ctx.recordMetric?.('apparitions', { inc_correctPicks: 1 });
             next += 1;
             if (next === words.length) {
               local.abort();
@@ -108,6 +109,7 @@ async function run(root, ctx, copy) {
             }
           } else {
             button.classList.add('is-wrong');
+            ctx.recordMetric?.('apparitions', { inc_wrongPicks: 1 });
             column.classList.add('is-locked');
             local.abort();
             resolve(false);
@@ -126,6 +128,10 @@ async function run(root, ctx, copy) {
     roundLabel.textContent = `${round} of ${rounds}`;
 
     const cleared = await attempt(cfg.words[round - 1]);
+    ctx.recordMetric?.('apparitions', {
+      inc_rounds: 1,
+      inc_cleared: cleared ? 1 : 0,
+    });
 
     if (cleared) {
       passed += 1;

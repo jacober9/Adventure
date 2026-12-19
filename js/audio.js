@@ -997,3 +997,189 @@ export function startWitchLaughter({
     },
   };
 }
+
+// ---------------------------------------------------------------------------------------
+// Adventurers' Guild ambience: gentle Dorian plucked lute loop + soft indoor hearth crackle.
+// ---------------------------------------------------------------------------------------
+
+const GUILD_MUTE_KEY = 'witch.guildMute';
+
+function readGuildMute() {
+  try {
+    return localStorage.getItem(GUILD_MUTE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveGuildMute(muted) {
+  try {
+    localStorage.setItem(GUILD_MUTE_KEY, muted ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+// Warm D Dorian progression (frequencies in Hz): Dm -> C -> G -> Am
+const LUTE_CHORDS = [
+  [146.83, 220.0, 261.63, 349.23, 293.66, 220.0],
+  [130.81, 196.0, 246.94, 329.63, 261.63, 196.0],
+  [196.0, 246.94, 293.66, 392.0, 293.66, 246.94],
+  [110.0, 164.81, 220.0, 293.66, 261.63, 196.0],
+];
+
+function pluckLute(a, dest, freq, time, volume) {
+  const { context } = a;
+  const osc = context.createOscillator();
+  const sub = context.createOscillator();
+  osc.type = 'triangle';
+  sub.type = 'sawtooth';
+  osc.frequency.setValueAtTime(freq, time);
+  sub.frequency.setValueAtTime(freq, time);
+
+  const subGain = context.createGain();
+  subGain.gain.value = 0.22;
+
+  const filter = context.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(Math.min(2600, freq * 6.5), time);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(380, freq * 1.6), time + 0.9);
+
+  const env = context.createGain();
+  env.gain.setValueAtTime(0.0001, time);
+  env.gain.linearRampToValueAtTime(volume, time + 0.012);
+  env.gain.exponentialRampToValueAtTime(0.0001, time + 1.55);
+
+  osc.connect(filter);
+  sub.connect(subGain);
+  subGain.connect(filter);
+  filter.connect(env);
+  env.connect(dest);
+
+  osc.start(time);
+  sub.start(time);
+  osc.stop(time + 1.65);
+  sub.stop(time + 1.65);
+}
+
+/**
+ * Starts calm tavern lute music and indoor hearth crackle for the Guild Hall.
+ * Returns { setOutdoor(bool), setMuted(bool), isMuted(), stop() }.
+ */
+export function startGuildAmbience({ outdoor = false } = {}) {
+  const a = getAudio();
+  if (!a) return null;
+  const { context } = a;
+  resumeIfNeeded(a);
+
+  let muted = readGuildMute();
+  let isOutdoor = Boolean(outdoor);
+  let stopped = false;
+
+  const now = context.currentTime;
+  const master = context.createGain();
+  master.gain.setValueAtTime(muted ? 0.0001 : 0.12, now);
+  master.connect(a.master);
+
+  const room = context.createConvolver();
+  room.buffer = makeRoom(context, 1.9);
+  const roomWet = context.createGain();
+  roomWet.gain.value = 0.38;
+  room.connect(roomWet);
+  roomWet.connect(master);
+
+  const luteBus = context.createGain();
+  luteBus.gain.setValueAtTime(isOutdoor ? 0.55 : 1, now);
+  luteBus.connect(master);
+  luteBus.connect(room);
+
+  // Hearth crackle: soft warm low-mid rumble + occasional crisp pop impulses.
+  const hearthBus = context.createGain();
+  hearthBus.gain.setValueAtTime(isOutdoor ? 0.0001 : 0.35, now);
+  hearthBus.connect(master);
+
+  const rumble = loopingNoise(context);
+  const rumbleFilter = context.createBiquadFilter();
+  rumbleFilter.type = 'lowpass';
+  rumbleFilter.frequency.value = 260;
+  const rumbleGain = context.createGain();
+  rumbleGain.gain.value = 0.45;
+  rumble.connect(rumbleFilter);
+  rumbleFilter.connect(rumbleGain);
+  rumbleGain.connect(hearthBus);
+
+  let chordIdx = 0;
+  let noteIdx = 0;
+  const luteTimer = window.setInterval(() => {
+    if (stopped || muted || context.state !== 'running') return;
+    const chord = LUTE_CHORDS[chordIdx];
+    const freq = chord[noteIdx];
+    const t = context.currentTime + 0.03;
+    pluckLute(a, luteBus, freq, t, noteIdx === 0 ? 0.52 : 0.34);
+    noteIdx += 1;
+    if (noteIdx >= chord.length) {
+      noteIdx = 0;
+      chordIdx = (chordIdx + 1) % LUTE_CHORDS.length;
+    }
+  }, 680);
+
+  const crackleTimer = window.setInterval(() => {
+    if (stopped || muted || isOutdoor || context.state !== 'running') return;
+    if (Math.random() > 0.42) return;
+    const t = context.currentTime + 0.02;
+    const pop = context.createBufferSource();
+    pop.buffer = noise;
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = rand(1400, 3800);
+    bp.Q.value = 2.5;
+    const g = context.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(rand(0.08, 0.22), t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + rand(0.015, 0.04));
+    pop.connect(bp);
+    bp.connect(g);
+    g.connect(hearthBus);
+    pop.start(t, Math.random() * 1.2, 0.06);
+  }, 320);
+
+  function setOutdoor(next) {
+    isOutdoor = Boolean(next);
+    const t = context.currentTime;
+    luteBus.gain.setTargetAtTime(isOutdoor ? 0.5 : 1, t, 0.35);
+    hearthBus.gain.setTargetAtTime(isOutdoor ? 0.0001 : 0.35, t, 0.35);
+  }
+
+  function setMuted(next) {
+    muted = Boolean(next);
+    saveGuildMute(muted);
+    const t = context.currentTime;
+    master.gain.setTargetAtTime(muted ? 0.0001 : 0.12, t, 0.15);
+  }
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    window.clearInterval(luteTimer);
+    window.clearInterval(crackleTimer);
+    const t = context.currentTime;
+    master.gain.cancelScheduledValues(t);
+    master.gain.setTargetAtTime(0.0001, t, 0.18);
+    window.setTimeout(() => {
+      try {
+        rumble.stop();
+      } catch {
+        // already stopped
+      }
+      master.disconnect();
+      room.disconnect();
+    }, 900);
+  }
+
+  return {
+    setOutdoor,
+    setMuted,
+    isMuted: () => muted,
+    stop,
+  };
+}

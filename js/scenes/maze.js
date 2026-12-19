@@ -63,9 +63,16 @@ async function run(root, ctx, copy) {
   };
   nextWord();
 
+  const startedAt = performance.now();
+  ctx.recordMetric?.('maze', { targetWords: cfg.words, limitMs: cfg.seconds * 1000 });
+
   // Time is up: every unfinished word costs a heart. With hearts left you walk on, bruised.
   const countdown = startCountdown(lc, cfg.seconds, timer, () => {
     over = true;
+    ctx.recordMetric?.('maze', {
+      solved,
+      elapsedMs: Math.round(performance.now() - startedAt),
+    });
     const missing = cfg.words - solved;
     const left = ctx.damage(missing, { defer: true });
     if (left === 0) {
@@ -74,6 +81,7 @@ async function run(root, ctx, copy) {
       failWith(root, lc, copy.short(missing), () => ctx.clear(solved / cfg.words), 2600, 'note-line');
     }
   });
+  ctx.onFocusPotion?.((sec) => countdown.add(sec));
 
   lc.on(row, 'pointerdown', (event) => {
     if (over || !event.isPrimary || event.button !== 0) return;
@@ -82,6 +90,7 @@ async function run(root, ctx, copy) {
     if (ctx.inputMode === 'touch') event.preventDefault();
 
     if (Number(button.dataset.value) !== answer) {
+      ctx.recordMetric?.('maze', { inc_wrongClicks: 1 });
       flinch(button);
       flinch(word);
       countdown.shave(5); // a wrong length costs five seconds
@@ -95,6 +104,10 @@ async function run(root, ctx, copy) {
     if (solved >= cfg.words) {
       over = true;
       countdown.stop();
+      ctx.recordMetric?.('maze', {
+        solved,
+        elapsedMs: Math.round(performance.now() - startedAt),
+      });
       tally.textContent = `${solved} of ${cfg.words}`;
       lc.wait(700).then(() => ctx.clear());
       return;

@@ -256,6 +256,12 @@
   }
 }
 
+.hud-hearts-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
 .hud-hearts {
   display: flex;
   gap: 0.4rem;
@@ -268,21 +274,97 @@
   overflow: visible;
 }
 
-.heart path {
+.heart path.heart-outline {
+  fill: rgba(26, 20, 16, 0.45);
+  stroke: #5b3338;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  transition: stroke 400ms var(--ease-smoke);
+}
+
+.heart path.heart-fill {
+  fill: var(--blood);
   stroke: var(--blood);
   stroke-width: 1.5;
   stroke-linejoin: round;
-  fill: var(--blood);
-  transition: fill 400ms var(--ease-smoke), stroke 400ms var(--ease-smoke);
 }
 
-.heart.is-empty path {
+.heart.is-empty path.heart-outline {
   fill: transparent;
   stroke: #4a2a2e;
 }
 
+.heart.is-empty path.heart-fill {
+  opacity: 0;
+}
+
 .heart.is-lost {
   animation: heart-lost 450ms var(--ease-smoke);
+}
+
+.hud-exam-badge {
+  justify-self: start;
+  padding: 0.14rem 0.55rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  color: var(--spirit);
+  background: rgba(26, 20, 16, 0.82);
+  border: 1px solid rgba(240, 215, 140, 0.45);
+}
+
+.hud-shield-badge {
+  padding: 0.08rem 0.45rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: #a8e0f9;
+  background: rgba(16, 28, 36, 0.82);
+  border: 1px solid rgba(140, 211, 245, 0.5);
+}
+
+.hud-potions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+  pointer-events: auto;
+}
+
+.hud-potion-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  background: rgba(26, 20, 16, 0.84);
+  border: 1px solid rgba(138, 126, 106, 0.55);
+  color: var(--parchment);
+  font-size: 0.78rem;
+  line-height: 1.25;
+  transition: border-color 160ms var(--ease-smoke), color 160ms var(--ease-smoke);
+}
+
+.hud-potion-btn:hover,
+.hud-potion-btn:focus-visible {
+  border-color: var(--spirit);
+  color: var(--spirit);
+}
+
+.hud-potion-btn b {
+  color: var(--spirit);
+  font-weight: 500;
+}
+
+#stage.is-warded::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 80px rgba(140, 211, 245, 0.42);
+  animation: ward-flash 450ms var(--ease-smoke) forwards;
+}
+
+@keyframes ward-flash {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 @keyframes heart-lost {

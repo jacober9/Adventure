@@ -93,9 +93,16 @@ async function run(root, ctx, copy) {
   reshuffle();
   chooseTarget();
 
+  const startedAt = performance.now();
+  ctx.recordMetric?.('gather', { targetCount: cfg.count, limitMs: cfg.seconds * 1000 });
+
   // Time is up: every number short costs a heart. With hearts left you walk on, bruised.
   const countdown = startCountdown(lc, cfg.seconds, timer, () => {
     over = true;
+    ctx.recordMetric?.('gather', {
+      found,
+      elapsedMs: Math.round(performance.now() - startedAt),
+    });
     const missing = cfg.count - found;
     const left = ctx.damage(missing, { defer: true });
     if (left === 0) {
@@ -104,6 +111,7 @@ async function run(root, ctx, copy) {
       failWith(root, lc, copy.short(missing), () => ctx.clear(found / cfg.count), 2600, 'note-line');
     }
   });
+  ctx.onFocusPotion?.((sec) => countdown.add(sec));
 
   lc.on(arena, 'pointerdown', (event) => {
     if (over || !event.isPrimary || event.button !== 0) return;
@@ -112,6 +120,7 @@ async function run(root, ctx, copy) {
     if (isTouch) event.preventDefault();
 
     if (Number(button.dataset.value) !== wanted) {
+      ctx.recordMetric?.('gather', { inc_wrongClicks: 1 });
       flinch(button); // a wrong click does not count
       return;
     }
@@ -120,6 +129,10 @@ async function run(root, ctx, copy) {
     if (found >= cfg.count) {
       over = true;
       countdown.stop();
+      ctx.recordMetric?.('gather', {
+        found,
+        elapsedMs: Math.round(performance.now() - startedAt),
+      });
       tally.textContent = `${found} of ${cfg.count}`;
       lc.wait(700).then(() => ctx.clear());
       return;

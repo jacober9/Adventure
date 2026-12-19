@@ -52,9 +52,18 @@ async function run(root, ctx, copy) {
     if (event.target?.closest?.('#hud, .dev-skip')) return;
     if (ctx.inputMode === 'touch') event.preventDefault();
     if (phase === 'waiting') {
+      ctx.recordMetric?.('strike', { inc_attempts: 1 });
       settle('early');
     } else if (phase === 'lit') {
-      const late = performance.now() - litAt > windowMs;
+      const elapsed = performance.now() - litAt;
+      const effectiveWindow = windowMs + (ctx.focusBonusMs || 0);
+      const late = elapsed > effectiveWindow;
+      ctx.recordMetric?.('strike', {
+        inc_attempts: 1,
+        inc_hits: late ? 0 : 1,
+        reactionMs: late ? undefined : elapsed,
+        windowMs,
+      });
       settle(late ? 'missed' : 'hit');
     }
   });
@@ -82,7 +91,10 @@ async function run(root, ctx, copy) {
         litAt = performance.now();
         phase = 'lit';
         flash.classList.add('is-on');
-        alarm = lc.timeout(() => settle?.('missed'), windowMs);
+        alarm = lc.timeout(() => {
+          ctx.recordMetric?.('strike', { inc_attempts: 1, windowMs });
+          settle?.('missed');
+        }, windowMs + (ctx.focusBonusMs || 0));
       });
     });
 
@@ -110,15 +122,17 @@ async function run(root, ctx, copy) {
   await lc.wait(500);
   arena.remove();
 
-  let motes = null;
-  await readPages(root, lc, copy.victory, {
-    onPage: (page) => {
-      if (page.spirits && !motes) {
-        motes = makeMotes(36);
-        root.append(motes);
-      }
-    },
-  });
+  if (ctx.questId === 'witch' && !ctx.isRankExam) {
+    let motes = null;
+    await readPages(root, lc, copy.victory, {
+      onPage: (page) => {
+        if (page.spirits && !motes) {
+          motes = makeMotes(36);
+          root.append(motes);
+        }
+      },
+    });
+  }
   ctx.clear();
 }
 

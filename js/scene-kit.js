@@ -210,6 +210,16 @@ export function startCountdown(lc, seconds, target, onExpire) {
       armAlarm();
       return Math.ceil(remainingMs() / 1000);
     },
+    /** Add `seconds` to the time left (e.g. from a Focus potion). */
+    add(amount) {
+      if (stopped) return 0;
+      deadline += amount * 1000;
+      paint();
+      armAlarm();
+      return Math.ceil(remainingMs() / 1000);
+    },
+    /** Milliseconds remaining on the countdown. */
+    remainingMs,
   };
 }
 

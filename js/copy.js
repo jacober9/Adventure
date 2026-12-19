@@ -290,3 +290,50 @@ export const ledger = {
     },
   },
 };
+
+export const guildArrival = {
+  pages: [
+    {
+      heading: 'Out of the Cave',
+      paragraphs: [
+        'The princess’s gaze shows wonder as the spirits rejoice in freedom. As the last of the glowing shapes fades through the stone above you, she turns her head toward you. <em>“I don’t know how you found me… but I owe you my life. I… I…”</em> Her eyes fog over, and she goes limp.',
+        'Being the resourceful adventurer you are, you search the witch before anything else. On her hand you find a ring set with a dark red gem. Inside her robe pocket lies a scorched black orb that burns your palm on contact, making you flinch back. Ripping a strip of cloth from the witch’s robe, you wrap the orb tightly and pocket it.',
+      ],
+      lootNote: 'Acquired: Witch’s Crimson Ring, Cloth-Wrapped Black Orb',
+    },
+    {
+      heading: 'To Bosmere',
+      paragraphs: [
+        'Glancing back at the princess, you decide to get her somewhere that can help. You lift her over your shoulder and begin the long trek out of the cave.',
+        'After an hour of pushing through the trees, you hear voices, rolling wheels, and the heavy clomp of a workhorse along a dirt road. A hay wagon comes into view. You raise your hands in a reassuring gesture and call out for a ride to the nearest town—the princess is light, but carrying her this far is taking its toll.',
+      ],
+    },
+    {
+      heading: 'The Adventurers’ Guild Hall',
+      paragraphs: [
+        'As you roll into Bosmere, the farmer tells you the Adventurers’ Guild should have a healer. The princess still hasn’t stirred, so when the wagon halts before the hall you shift her into a proper carry—no sense letting the guild see you hauling a princess over your shoulder.',
+        'You shoulder open the heavy oak door into a warm wave of woodsmoke, spilled ale, and old parchment. Early risers freeze with mugs halfway to their mouths as you carry a torn-cloaked noblewoman inside.',
+        'Behind the polished counter, a woman with neatly pinned chestnut hair looks up beside a glowing crystal orb. Her quill snaps cleanly between her fingers. <em>“By the saints—is that—!”</em> She rounds the desk, knocking a stool sideways. <em>“Don’t put her on the floor! Garret! Run down the lane and fetch Brother Tomas—tell him to move his boots!”</em>',
+        'She turns back to you, gesturing toward the timber stairs along the wall. <em>“I’m Maren, guild registrar here in Bosmere. Bring her up—quickly! There’s a spare room on the upper floor.”</em>',
+      ],
+    },
+    {
+      heading: 'The Upper Floor',
+      paragraphs: [
+        'You follow Maren up the creaking stairs to a quiet, sunlit room. She throws back the quilt on a narrow bed, and you gently lay the princess down. Her breathing is shallow, but steady.',
+        'Maren tucks the blanket up to her chin with a worried sigh. <em>“She’ll be safe up here until Tomas arrives. You did well getting her out of wherever she was.”</em>',
+        'Downstairs, the front door bangs open and hurried footsteps pound across the boards. <em>“Up here, Tomas!”</em> Maren calls, waving the older healer inside with his leather satchel. Once he settles beside the bed, she touches your elbow lightly. <em>“Let’s give him room to work. Come on back downstairs—you’ve got some explaining to do.”</em>',
+      ],
+    },
+  ],
+};
+
+export const guildDialogue = {
+  speaker: 'Maren — Guild Registrar',
+  register:
+    '“A witch’s cave outside Bosmere… and a fainted princess carried straight through my front door. I don’t recognize you, stranger. Before Tomas comes down with news—are you already registered with the Guild?”',
+  orb:
+    '“Welcome to the Adventurers’ Guild. One last step before you go anywhere: place your hand on the Identify Orb beside my inkwell. It’ll read your performance from the witch’s cave and record your starting stats—and your rank.”',
+  orientation:
+    '“Everything’s on the books now. The Quest Board is on the wall to your left—that’s where you’ll find active contracts. Claim an open table if you need to sort your gear or what you wrapped up in your pocket. And when you have coin to spend, step out the front door to Bosmere Street—the blacksmith, enchanter, and apothecary are right next door. Good hunting, adventurer.”',
+};

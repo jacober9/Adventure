@@ -130,6 +130,12 @@ async function run(root, ctx, copy) {
 
   for (let index = 0; index < cfg.branches; index += 1) {
     const { change, label, missed } = await branch();
+    ctx.recordMetric?.('fall', {
+      inc_branches: 1,
+      inc_caught: missed ? 0 : 1,
+      error: missed ? undefined : Math.max(0, Math.round(Number(countdown.textContent) || 0)),
+      safeSpeed: cfg.safeSpeed,
+    });
     velocity = Math.max(0, velocity + change);
     paintSpeed();
     pipEls[index].classList.add(missed ? 'is-missed' : 'is-held');
@@ -143,6 +149,7 @@ async function run(root, ctx, copy) {
 
   // Judge the speed the player is shown, so 30 on the screen never costs a heart.
   const landing = Math.round(velocity);
+  ctx.recordMetric?.('fall', { landingSpeed: landing, safeSpeed: cfg.safeSpeed });
   let cost = 0;
   if (landing > cfg.severeSpeed) cost = 2;
   else if (landing > cfg.safeSpeed) cost = 1;

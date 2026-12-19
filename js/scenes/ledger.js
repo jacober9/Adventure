@@ -8,13 +8,13 @@ import {
 import { ledger as copy } from '../copy.js';
 import {
   finishAuth,
+  getRunMetricsSummary,
   getState,
   pendingXp,
-  startRun,
+  refreshGuildState,
   takeRecoveryIntent,
 } from '../game.js';
 import { createLifecycle, el } from '../scene-kit.js';
-import { showHub } from './hub.js';
 
 export const kind = 'story';
 export const hud = false;
@@ -55,8 +55,13 @@ async function run(root, ctx) {
   }
 
   const state = getState();
-  if (state.name !== 'You' && state.hardCleared && !ctx.pendingSignup) {
-    await showHub(root, lc, { adventurer: stateToAdventurer(state) });
+  if (state.name !== 'You' && !ctx.pendingSignup) {
+    try {
+      await refreshGuildState();
+    } catch {
+      // Guild Hall will retry.
+    }
+    ctx.go('guild');
     return;
   }
 
@@ -195,7 +200,7 @@ async function run(root, ctx) {
 
         const result =
           mode === 'create'
-            ? await signup({ name, passcode, xp: pendingXp() })
+            ? await signup({ name, passcode, xp: pendingXp(), metrics: getRunMetricsSummary() })
             : await login({ name, passcode });
         resolveMode({ mode, adventurer: finishAuth(result) });
       } catch (err) {
@@ -210,51 +215,16 @@ async function run(root, ctx) {
 
   if (lc.disposed) return;
 
-  const { mode: authMode, adventurer } = submitted;
-
   wrap.classList.add('is-leaving');
   await lc.wait(420);
   wrap.remove();
 
-  if (adventurer.hardCleared) {
-    await showHub(root, lc, { adventurer });
-    return;
+  try {
+    await refreshGuildState();
+  } catch {
+    // Guild Hall will fetch state on entry.
   }
-
-  const welcome = el('div', 'story ledger ledger-welcome');
-  welcome.append(el('h2', 'page-heading small-caps quiet', copy.heading));
-  const line = el('p', '');
-  if (authMode === 'create') {
-    line.append(copy.welcomeBefore);
-    line.append(el('em', '', adventurer.name));
-    line.append(copy.welcomeAfter);
-  } else {
-    line.append(copy.welcomeBackBefore);
-    line.append(el('em', '', adventurer.name));
-    line.append(copy.welcomeBackAfter);
-  }
-  welcome.append(line);
-  welcome.append(el('p', '', copy.hardInvite));
-  const cta = el('button', 'link-button', copy.hardCta);
-  cta.type = 'button';
-  const actions = el('p', 'page-actions');
-  actions.append(cta);
-  welcome.append(actions);
-  root.append(welcome);
-  focusField(cta, ctx.inputMode);
-
-  await new Promise((resolve) => {
-    lc.on(cta, 'click', () => resolve());
-    lc.on(window, 'keydown', (event) => {
-      if (event.key === 'Enter' && !event.repeat) {
-        event.preventDefault();
-        resolve();
-      }
-    });
-  });
-
-  if (lc.disposed) return;
-  startRun('hard', 'cliff');
+  ctx.go('guild');
 }
 
 async function handleVerify(root, token) {
@@ -321,16 +291,6 @@ async function handleReset(root, token, inputMode = 'keyboard') {
   });
 
   if (!lc.disposed) wrap.remove();
-}
-
-function stateToAdventurer(state) {
-  return {
-    name: state.name,
-    xp: state.baseXp + state.runXp,
-    hardCleared: state.hardCleared,
-    recoveryEmail: state.recoveryEmail,
-    recoveryEmailVerified: state.recoveryEmailVerified,
-  };
 }
 
 function field(labelText, type, name, attrs = {}) {

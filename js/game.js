@@ -1,13 +1,38 @@
-// Run state, the scene router, and death.
+// Run state, the scene router, quest/rank-exam orchestration, and death.
 //
 // A scene is a module exporting `mount(root, ctx)` and `unmount()`, and optionally
-// `kind` ('story' | 'challenge') and `hud` (false to hide the HUD). Modules live in
+// `kind` ('story' | 'challenge' | 'hub') and `hud` (false to hide the HUD). Modules live in
 // js/scenes/<id>.js. A scene id with no module gets a placeholder.
 
-import { hardClear as hardClearApi, logout as logoutApi, me } from './api.js';
+import { ITEM_BY_ID, QUEST_BY_ID, RANK_EXAMS } from '../shared/catalog.js';
+import {
+  completeRun as completeRunApi,
+  consumePotion as consumePotionApi,
+  getGuildState as getGuildStateApi,
+  hardClear as hardClearApi,
+  logout as logoutApi,
+  me,
+} from './api.js';
 import { difficulty, resolveDifficulty, XP_REWARD } from './difficulty.js';
+import {
+  computeCognitiveSummary,
+  createEmptyMetrics,
+  normalizeMetrics,
+  recordStageMetric,
+} from './metrics.js';
+import { resolveRunConfig } from './modifiers.js';
 import { createScene, setStage, smokeTransition } from './shell.js';
-import { bindIdentityMenu, setHearts, setName, setXp, showHud } from './hud.js';
+import {
+  bindIdentityMenu,
+  setExamMode,
+  setHearts,
+  setHudMode,
+  setName,
+  setPotions,
+  setShieldCharges,
+  setXp,
+  showHud,
+} from './hud.js';
 import { createPlaceholder } from './dev/placeholder.js';
 
 export const SCENE_ORDER = [
@@ -20,17 +45,21 @@ export const SCENE_ORDER = [
   'altar',
   'regain',
   'strike',
+  'guild-arrival',
+  'guild',
+  'quest-result',
   'epilogue',
   'ledger',
 ];
 
-// Where a death sends the player.
+// Where a death sends an anonymous player during the first Save the Princess run.
 const DEATH_SCENE = 'cliff';
 
 // Scenes that do not show the HUD unless the module says otherwise.
-const HUD_HIDDEN = new Set(['landing', 'ledger']);
+const HUD_HIDDEN = new Set(['landing', 'ledger', 'quest-result']);
 
 const STORAGE_KEY = 'witch.run';
+const stageEl = document.getElementById('stage');
 
 const loaders = import.meta.glob('./scenes/*.js');
 
@@ -38,20 +67,32 @@ const state = {
   difficultyName: 'normal',
   /** Fixed for the run: 'keyboard' | 'touch'. Set before boot paints the first scene. */
   inputMode: 'keyboard',
+  questId: 'witch',
+  questScenes: [...QUEST_BY_ID.witch.scenes],
+  isRankExam: false,
+  targetRank: null,
+  shieldCharges: 0,
+  stageFocusBonusMs: 0,
   health: resolveDifficulty('normal', 'keyboard').hearts,
   runXp: 0, // earned in this run; death clears it
   baseXp: 0, // saved with the adventurer, set after login
   name: 'You',
   sceneId: null,
-  /** After a normal clear, the ledger opens in create mode until signup finishes. */
+  /** After a normal clear, the registration opens in create mode until signup finishes. */
   pendingSignup: false,
   hardCleared: false,
   recoveryEmail: null,
   recoveryEmailVerified: false,
+  guild: null,
+  runMetrics: createEmptyMetrics(),
+  lastRunResult: null,
 };
 
 /** One-shot intent from a recovery email link (`?recover=verify|reset&token=`). */
 let recoveryIntent = null;
+
+/** Active scene focus potion callback (e.g. extend countdown on gather/maze). */
+let focusListeners = [];
 
 export function takeRecoveryIntent() {
   const intent = recoveryIntent;
@@ -66,7 +107,12 @@ export function setRecoveryIntent(intent) {
 let current = null; // { id, module }
 let generation = 0; // bumped on every scene change; stale contexts are ignored
 
-const config = () => resolveDifficulty(state.difficultyName, state.inputMode);
+const config = () =>
+  resolveRunConfig(
+    resolveDifficulty(state.difficultyName, state.inputMode),
+    state.guild?.adventurer?.equipped,
+    { isRankExam: state.isRankExam },
+  );
 const maxHealth = () => config().hearts;
 
 // ---- persistence: a refresh resumes the current scene from its start ----
@@ -81,6 +127,11 @@ function save() {
         scene: state.sceneId,
         health: state.health,
         runXp: state.runXp,
+        questId: state.questId,
+        questScenes: state.questScenes,
+        isRankExam: state.isRankExam,
+        targetRank: state.targetRank,
+        runMetrics: state.runMetrics,
       }),
     );
   } catch {
@@ -94,12 +145,23 @@ function load() {
     if (!saved || !difficulty[saved.difficulty] || !SCENE_ORDER.includes(saved.scene)) return null;
     const inputMode =
       saved.inputMode === 'touch' || saved.inputMode === 'keyboard' ? saved.inputMode : null;
+    const questScenes =
+      Array.isArray(saved.questScenes) &&
+      saved.questScenes.length > 0 &&
+      saved.questScenes.every((id) => SCENE_ORDER.includes(id))
+        ? saved.questScenes
+        : [...QUEST_BY_ID.witch.scenes];
     return {
       difficulty: saved.difficulty,
       inputMode,
       scene: saved.scene,
       health: Number(saved.health) || 0,
       runXp: Math.max(0, Number(saved.runXp) || 0),
+      questId: typeof saved.questId === 'string' ? saved.questId : 'witch',
+      questScenes,
+      isRankExam: Boolean(saved.isRankExam),
+      targetRank: typeof saved.targetRank === 'string' ? saved.targetRank : null,
+      runMetrics: normalizeMetrics(saved.runMetrics),
     };
   } catch {
     return null;
@@ -125,12 +187,46 @@ export function clearSavedRun() {
   }
 }
 
-// ---- HUD ----
+// ---- HUD & guild state sync ----
+
+function ownedPotions() {
+  return (state.guild?.inventory ?? []).filter((item) => item.category === 'potion' && item.quantity > 0);
+}
 
 function syncHud() {
   setName(state.name);
   setHearts(state.health, maxHealth());
   setXp(state.baseXp + state.runXp);
+  setExamMode(state.isRankExam);
+  setShieldCharges(state.shieldCharges);
+  setPotions(ownedPotions(), (itemId) => usePotion(itemId));
+}
+
+export function setGuildState(guild) {
+  state.guild = guild || null;
+  if (guild?.adventurer) {
+    setAdventurer(guild.adventurer);
+  } else {
+    syncHud();
+  }
+  return state.guild;
+}
+
+export function getGuildState() {
+  return state.guild;
+}
+
+export async function refreshGuildState() {
+  const guild = await getGuildStateApi();
+  return setGuildState(guild);
+}
+
+export function getLastRunResult() {
+  return state.lastRunResult;
+}
+
+export function getRunMetricsSummary() {
+  return computeCognitiveSummary(state.runMetrics);
 }
 
 function clearLocalAdventurer() {
@@ -141,6 +237,15 @@ function clearLocalAdventurer() {
   state.recoveryEmail = null;
   state.recoveryEmailVerified = false;
   state.pendingSignup = false;
+  state.guild = null;
+  state.questId = 'witch';
+  state.questScenes = [...QUEST_BY_ID.witch.scenes];
+  state.isRankExam = false;
+  state.targetRank = null;
+  state.shieldCharges = 0;
+  state.stageFocusBonusMs = 0;
+  state.runMetrics = createEmptyMetrics();
+  state.lastRunResult = null;
   syncHud();
 }
 
@@ -159,8 +264,54 @@ export async function abandonAdventurer() {
 bindIdentityMenu({
   onIdentify: () => go('ledger'),
   onAbandon: () => abandonAdventurer(),
-  onGuild: () => go('ledger'),
+  onGuild: () => {
+    state.isRankExam = false;
+    state.targetRank = null;
+    state.shieldCharges = 0;
+    state.stageFocusBonusMs = 0;
+    return go('guild');
+  },
 });
+
+// ---- potions ----
+
+export async function usePotion(itemId) {
+  if (state.isRankExam) return false;
+  const item = ITEM_BY_ID[itemId];
+  if (!item || item.category !== 'potion') return false;
+  const owned = ownedPotions().find((p) => p.id === itemId);
+  if (!owned || owned.quantity < 1) return false;
+
+  try {
+    const res = await consumePotionApi(itemId);
+    if (res?.guild) setGuildState(res.guild);
+  } catch {
+    return false;
+  }
+
+  if (item.effect.heal) {
+    state.health = Math.min(maxHealth(), Math.round((state.health + item.effect.heal) * 100) / 100);
+    setHearts(state.health, maxHealth());
+  }
+  if (item.effect.shieldCharges) {
+    state.shieldCharges += item.effect.shieldCharges;
+    setShieldCharges(state.shieldCharges);
+  }
+  if (item.effect.reactionGraceMs) {
+    state.stageFocusBonusMs += item.effect.reactionGraceMs;
+  }
+  if (item.effect.timerBonusSec) {
+    for (const listener of focusListeners) {
+      try {
+        listener(item.effect.timerBonusSec);
+      } catch {
+        // ignore listener failure
+      }
+    }
+  }
+  save();
+  return true;
+}
 
 // ---- scene loading ----
 
@@ -181,6 +332,18 @@ function makeContext(id, token, ready) {
     inputMode: state.inputMode,
     difficulty: config(),
     name: state.name,
+    get questId() {
+      return state.questId;
+    },
+    get isRankExam() {
+      return state.isRankExam;
+    },
+    get targetRank() {
+      return state.targetRank;
+    },
+    get focusBonusMs() {
+      return state.stageFocusBonusMs;
+    },
     get pendingSignup() {
       return state.pendingSignup;
     },
@@ -198,13 +361,21 @@ function makeContext(id, token, ready) {
     get xp() {
       return state.baseXp + state.runXp;
     },
+    recordMetric: live((stage, patch) => {
+      recordStageMetric(state.runMetrics, stage, patch);
+      save();
+    }),
+    onFocusPotion: live((fn) => {
+      if (typeof fn === 'function') focusListeners.push(fn);
+    }),
+    usePotion: live((itemId) => usePotion(itemId)),
     go: live((sceneId) => go(sceneId)),
-    /** Move to the next scene in story order. */
+    /** Move to the next scene in quest or story order. */
     next: live(() => go(nextScene(id))),
-    /** Award this scene's XP (all of it, or `fraction` of it), then move on. */
+    /** Award this scene's XP (all of it, or `fraction` of it), then advance or finish the quest. */
     clear: live((fraction = 1) => {
       awardXp(Math.round((XP_REWARD[id] ?? 0) * fraction));
-      return go(nextScene(id));
+      return finishOrAdvance(id);
     }),
     /**
      * Remove hearts. Returns the hearts left. At zero the run is lost right away,
@@ -216,8 +387,98 @@ function makeContext(id, token, ready) {
 }
 
 function nextScene(id) {
+  const questIdx = state.questScenes.indexOf(id);
+  if (questIdx !== -1 && questIdx < state.questScenes.length - 1) {
+    return state.questScenes[questIdx + 1];
+  }
   const index = SCENE_ORDER.indexOf(id);
   return SCENE_ORDER[Math.min(index + 1, SCENE_ORDER.length - 1)];
+}
+
+async function finishOrAdvance(id) {
+  const questIdx = state.questScenes.indexOf(id);
+  if (questIdx !== -1 && questIdx < state.questScenes.length - 1) {
+    return go(state.questScenes[questIdx + 1]);
+  }
+
+  // Final stage of the current quest / rank exam.
+  const isWitchRun = state.questId === 'witch' && !state.isRankExam;
+
+  if (state.name === 'You') {
+    state.pendingSignup = true;
+    save();
+    return go('guild-arrival');
+  }
+
+  if (isWitchRun && !state.guild?.adventurer?.guildIntroDone) {
+    save();
+    return go('guild-arrival');
+  }
+
+  const questTitle = state.isRankExam
+    ? RANK_EXAMS[state.targetRank]?.title ?? `Rank ${state.targetRank} Trial`
+    : QUEST_BY_ID[state.questId]?.title ?? 'Quest';
+
+  const summary = computeCognitiveSummary(state.runMetrics);
+  const payload = {
+    questId: state.questId,
+    difficulty: state.difficultyName,
+    xp: state.runXp,
+    metrics: summary,
+    isRankExam: state.isRankExam,
+    targetRank: state.targetRank,
+  };
+
+  try {
+    const prevExamUnlocked = Boolean(state.guild?.examUnlocked);
+    const result = await completeRunApi(payload);
+    if (result?.guild) setGuildState(result.guild);
+    state.lastRunResult = {
+      ok: true,
+      questTitle,
+      difficultyName: state.difficultyName,
+      isRankExam: state.isRankExam,
+      targetRank: state.targetRank,
+      rewards: result.rewards,
+      metrics: summary,
+      newlyUnlockedExam: !prevExamUnlocked && Boolean(result?.guild?.examUnlocked) ? result.guild.nextRank : null,
+      payload,
+    };
+  } catch (err) {
+    state.lastRunResult = {
+      ok: false,
+      error: err?.message || 'The Guild ledger could not record this clear.',
+      questTitle,
+      difficultyName: state.difficultyName,
+      isRankExam: state.isRankExam,
+      targetRank: state.targetRank,
+      rewards: { xp: state.runXp, gold: 0, guildPoints: 0, drops: [], promotedTo: null },
+      metrics: summary,
+      payload,
+    };
+  }
+
+  state.isRankExam = false;
+  state.targetRank = null;
+  state.shieldCharges = 0;
+  state.stageFocusBonusMs = 0;
+  clearSavedRun();
+  return go('quest-result');
+}
+
+export async function retryLastRunReport() {
+  const last = state.lastRunResult;
+  if (!last || last.ok || !last.payload) return last;
+  const result = await completeRunApi(last.payload);
+  if (result?.guild) setGuildState(result.guild);
+  state.lastRunResult = {
+    ...last,
+    ok: true,
+    error: null,
+    rewards: result.rewards,
+    newlyUnlockedExam: result?.guild?.examUnlocked ? result.guild.nextRank : null,
+  };
+  return state.lastRunResult;
 }
 
 function awardXp(amount) {
@@ -226,7 +487,21 @@ function awardXp(amount) {
 }
 
 function damage(amount, { defer = false } = {}) {
-  state.health = Math.max(0, state.health - amount);
+  if (state.shieldCharges > 0 && !state.isRankExam) {
+    state.shieldCharges -= 1;
+    setShieldCharges(state.shieldCharges);
+    if (stageEl) {
+      stageEl.classList.remove('is-warded');
+      void stageEl.getBoundingClientRect();
+      stageEl.classList.add('is-warded');
+    }
+    return state.health;
+  }
+
+  const scale = config().damageScale ?? 1;
+  const scaled = Math.round(amount * scale * 100) / 100;
+  const nextHealth = state.health - scaled;
+  state.health = nextHealth <= 0.001 ? 0 : Math.round(nextHealth * 100) / 100;
   setHearts(state.health, maxHealth());
   if (state.health === 0 && !defer) {
     die();
@@ -235,14 +510,22 @@ function damage(amount, { defer = false } = {}) {
   return state.health;
 }
 
-/** Death: back to the top of the cliff with full health. The run's XP is lost. */
+/** Death: anonymous players return to the cliff; registered adventurers return to the Guild Hall. */
 function die() {
-  state.health = maxHealth();
+  state.shieldCharges = 0;
+  state.stageFocusBonusMs = 0;
   state.runXp = 0;
-  return go(DEATH_SCENE);
+  state.runMetrics = createEmptyMetrics();
+  const returnScene = state.name === 'You' ? DEATH_SCENE : 'guild';
+  state.isRankExam = false;
+  state.targetRank = null;
+  state.health = maxHealth();
+  clearSavedRun();
+  return go(returnScene);
 }
 
 function unmountCurrent() {
+  focusListeners = [];
   if (!current) return;
   try {
     current.module.unmount?.();
@@ -254,14 +537,17 @@ function unmountCurrent() {
 async function enter(id) {
   const module = await loadModule(id);
   const token = generation;
-  const scene = createScene(module.kind ?? 'story', id);
+  const kind = module.kind ?? 'story';
+  const scene = createScene(kind, id);
 
+  state.stageFocusBonusMs = 0;
   let release;
   const ready = new Promise((resolve) => {
     release = resolve;
   });
 
   state.sceneId = id;
+  setHudMode(kind);
   syncHud();
   showHud(module.hud ?? !HUD_HIDDEN.has(id));
   setStage(scene);
@@ -285,10 +571,46 @@ export function go(id) {
 
 /** Begin a fresh run at the cliff (or another scene) on the given difficulty. */
 export function startRun(difficultyName = 'normal', sceneId = DEATH_SCENE) {
-  state.difficultyName = difficultyName;
+  state.questId = 'witch';
+  state.questScenes = [...QUEST_BY_ID.witch.scenes];
+  state.isRankExam = false;
+  state.targetRank = null;
+  state.shieldCharges = 0;
+  state.stageFocusBonusMs = 0;
+  state.difficultyName = difficulty[difficultyName] ? difficultyName : 'normal';
+  state.runMetrics = createEmptyMetrics();
   state.health = maxHealth();
   state.runXp = 0;
   return go(sceneId);
+}
+
+/** Launch a quest contract, story quest rerun, or unassisted Rank-Up Exam. */
+export function startQuest({ questId, difficultyName = 'normal', isRankExam = false, targetRank = null }) {
+  if (isRankExam) {
+    const exam = RANK_EXAMS[targetRank];
+    if (!exam) throw new Error(`Unknown rank exam: ${targetRank}`);
+    state.questId = 'rank_exam';
+    state.questScenes = [...exam.scenes];
+    state.difficultyName = difficulty[exam.difficultyName] ? exam.difficultyName : 'normal';
+    state.isRankExam = true;
+    state.targetRank = targetRank;
+  } else {
+    const quest = QUEST_BY_ID[questId];
+    if (!quest) throw new Error(`Unknown quest: ${questId}`);
+    state.questId = quest.id;
+    state.questScenes = [...quest.scenes];
+    state.difficultyName = difficulty[difficultyName] ? difficultyName : 'normal';
+    state.isRankExam = false;
+    state.targetRank = null;
+  }
+
+  state.shieldCharges = 0;
+  state.stageFocusBonusMs = 0;
+  state.runMetrics = createEmptyMetrics();
+  state.health = maxHealth();
+  state.runXp = 0;
+  state.lastRunResult = null;
+  return go(state.questScenes[0]);
 }
 
 /** Apply a server adventurer payload to the HUD and run state. */
@@ -341,11 +663,18 @@ export function getState() {
   return { ...state };
 }
 
-/** Mount the first scene without smoke: the saved scene on refresh, otherwise the landing. */
+/** Mount the first scene without smoke: the saved scene on refresh, otherwise landing or guild. */
 export async function boot() {
   try {
     const session = await me();
-    if (session) setAdventurer(session);
+    if (session) {
+      setAdventurer(session);
+      try {
+        await refreshGuildState();
+      } catch {
+        // Guild state will retry when the Guild Hall opens.
+      }
+    }
   } catch {
     // API down: play without a session; signup will surface the error.
   }
@@ -354,8 +683,13 @@ export async function boot() {
   const saved = load();
   if (saved) {
     state.difficultyName = saved.difficulty;
+    state.questId = saved.questId;
+    state.questScenes = saved.questScenes;
+    state.isRankExam = saved.isRankExam;
+    state.targetRank = saved.targetRank;
+    state.runMetrics = saved.runMetrics;
     const hearts = maxHealth();
-    state.health = Math.min(hearts, Math.max(1, saved.health || hearts));
+    state.health = Math.min(hearts, Math.max(0.01, saved.health || hearts));
     state.runXp = saved.runXp;
     id = saved.scene;
   }
@@ -386,14 +720,20 @@ export async function boot() {
   }
 
   // First-clear signup only when the player is still anonymous.
-  if ((id === 'ledger' || id === 'epilogue') && state.name === 'You') {
+  if ((id === 'ledger' || id === 'epilogue' || id === 'guild-arrival') && state.name === 'You') {
     state.pendingSignup = true;
   }
 
-  // Returning adventurers who already cleared hard land in the hub.
-  if (state.hardCleared && state.name !== 'You' && !recoveryIntent) {
-    if (id === 'landing' || id === 'ledger' || id === 'epilogue') id = 'ledger';
-    state.pendingSignup = false;
+  // Authenticated adventurers with no active mid-quest scene land straight in the Guild Hall.
+  if (state.name !== 'You' && !recoveryIntent) {
+    const devScene = import.meta.env.DEV && params.get('scene');
+    if (
+      !devScene &&
+      (id === 'landing' || id === 'ledger' || id === 'epilogue' || id === 'quest-result')
+    ) {
+      id = 'guild';
+      state.pendingSignup = false;
+    }
   }
 
   generation += 1;

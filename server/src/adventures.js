@@ -1,16 +1,11 @@
-/** Catalog of further adventures. Only returned after a hard clear. */
+import { QUESTS } from '../../shared/catalog.js';
 
-export const ADVENTURE_CATALOG = [
-  {
-    id: 'witch',
-    title: 'Save the Princess',
-    open: true,
-    blurb: 'The path you already walked. The witch waits again, if you choose.',
-  },
-  {
-    id: 'sealed',
-    title: 'A Closed Path',
-    open: false,
-    blurb: 'The way is not open yet.',
-  },
-];
+/** Catalog of adventures derived from the shared catalog. */
+export const ADVENTURE_CATALOG = QUESTS.map((quest) => ({
+  id: quest.id,
+  title: quest.title,
+  open: quest.minRank === 'F',
+  blurb: quest.blurb,
+  minRank: quest.minRank,
+  type: quest.type,
+}));

@@ -1,5 +1,14 @@
+import {
+  DIFFICULTY_ORDER,
+  ITEM_BY_ID,
+  QUEST_BY_ID,
+  RANK_EXAMS,
+  isDifficultyUnlocked,
+  nextRankOf,
+  rankIndex,
+} from '../../shared/catalog.js';
 import { ADVENTURE_CATALOG } from './adventures.js';
-import { db, publicAdventurer } from './db.js';
+import { db, buildGuildState, publicAdventurer } from './db.js';
 import {
   COOKIE_NAME,
   DEAD_LINE,
@@ -35,6 +44,175 @@ function withSession(adventurer, token, expiresAt) {
   };
 }
 
+function clampScore(value, fallback = 50) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(10, Math.min(100, Math.round(num)));
+}
+
+function optionalPositiveInt(value, max = 60_000) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Math.min(max, Math.round(num));
+}
+
+function sanitizeMetrics(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const hasAny =
+    Number.isFinite(Number(raw.reaction)) ||
+    Number.isFinite(Number(raw.timing)) ||
+    Number.isFinite(Number(raw.scanning)) ||
+    Number.isFinite(Number(raw.memory)) ||
+    Number.isFinite(Number(raw.processing));
+  if (!hasAny) return null;
+  return {
+    reaction: clampScore(raw.reaction, 50),
+    timing: clampScore(raw.timing, 50),
+    scanning: clampScore(raw.scanning, 50),
+    memory: clampScore(raw.memory, 50),
+    processing: clampScore(raw.processing, 50),
+    bestReactionMs: optionalPositiveInt(raw.bestReactionMs, 10_000),
+    bestStrikeMs: optionalPositiveInt(raw.bestStrikeMs, 10_000),
+    bestFallSpeed: optionalPositiveInt(raw.bestFallSpeed, 500),
+    calibrated: raw.calibrated === false ? 0 : 1,
+  };
+}
+
+function mergeStats(adventurerId, incoming) {
+  const clean = sanitizeMetrics(incoming);
+  if (!clean) return;
+
+  const existing = db
+    .prepare(`SELECT * FROM adventurer_stats WHERE adventurer_id = ?`)
+    .get(adventurerId);
+
+  if (!existing) {
+    db.prepare(
+      `INSERT INTO adventurer_stats (
+         adventurer_id, reaction_score, timing_score, scanning_score, memory_score, processing_score,
+         best_reaction_ms, best_strike_ms, best_fall_speed, calibrated, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+    ).run(
+      adventurerId,
+      clean.reaction,
+      clean.timing,
+      clean.scanning,
+      clean.memory,
+      clean.processing,
+      clean.bestReactionMs,
+      clean.bestStrikeMs,
+      clean.bestFallSpeed,
+      clean.calibrated,
+    );
+    return;
+  }
+
+  const blend = (oldVal, newVal) => {
+    if (!existing.calibrated) return newVal;
+    // Reward improvement more strongly than minor dips while keeping scores responsive.
+    if (newVal >= oldVal) return clampScore(Math.round(oldVal * 0.4 + newVal * 0.6), oldVal);
+    return clampScore(Math.round(oldVal * 0.8 + newVal * 0.2), oldVal);
+  };
+
+  const bestMin = (oldVal, newVal) => {
+    if (newVal === null) return oldVal ?? null;
+    if (oldVal === null || oldVal === undefined) return newVal;
+    return Math.min(oldVal, newVal);
+  };
+
+  db.prepare(
+    `UPDATE adventurer_stats
+     SET reaction_score = ?,
+         timing_score = ?,
+         scanning_score = ?,
+         memory_score = ?,
+         processing_score = ?,
+         best_reaction_ms = ?,
+         best_strike_ms = ?,
+         best_fall_speed = ?,
+         calibrated = ?,
+         updated_at = datetime('now')
+     WHERE adventurer_id = ?`,
+  ).run(
+    blend(existing.reaction_score, clean.reaction),
+    blend(existing.timing_score, clean.timing),
+    blend(existing.scanning_score, clean.scanning),
+    blend(existing.memory_score, clean.memory),
+    blend(existing.processing_score, clean.processing),
+    bestMin(existing.best_reaction_ms, clean.bestReactionMs),
+    bestMin(existing.best_strike_ms, clean.bestStrikeMs),
+    bestMin(existing.best_fall_speed, clean.bestFallSpeed),
+    existing.calibrated || clean.calibrated ? 1 : 0,
+    adventurerId,
+  );
+}
+
+function addInventoryItem(adventurerId, itemId, qty) {
+  if (!ITEM_BY_ID[itemId] || qty <= 0) return;
+  db.prepare(
+    `INSERT INTO inventory (adventurer_id, item_id, quantity, acquired_at)
+     VALUES (?, ?, ?, datetime('now'))
+     ON CONFLICT(adventurer_id, item_id)
+     DO UPDATE SET quantity = quantity + excluded.quantity`,
+  ).run(adventurerId, itemId, qty);
+}
+
+function getClearedSet(row) {
+  const rows = db
+    .prepare(`SELECT adventure_id, difficulty FROM progress WHERE adventurer_id = ?`)
+    .all(row.id);
+  const set = new Set(rows.map((r) => `${r.adventure_id}:${r.difficulty}`));
+  if (row.normal_cleared_at) set.add('witch:normal');
+  if (row.hard_cleared_at) set.add('witch:hard');
+  return set;
+}
+
+const createAdventurerTx = db.transaction((name, passcodeHash, xp, metrics) => {
+  const result = db
+    .prepare(
+      `INSERT INTO adventurers (
+         name, passcode_hash, xp, normal_cleared_at,
+         gold, guild_points, rank, guild_intro_done
+       ) VALUES (?, ?, ?, datetime('now'), 40, 25, 'F', 0)`,
+    )
+    .run(name, passcodeHash, xp);
+
+  const id = result.lastInsertRowid;
+
+  db.prepare(
+    `INSERT INTO progress (adventurer_id, adventure_id, difficulty, cleared_at)
+     VALUES (?, 'witch', 'normal', datetime('now'))
+     ON CONFLICT(adventurer_id, adventure_id, difficulty) DO NOTHING`,
+  ).run(id);
+
+  // Starter witch loot + sellable ash.
+  addInventoryItem(id, 'crimson_ring', 1);
+  addInventoryItem(id, 'black_orb', 1);
+  addInventoryItem(id, 'witch_ash', 1);
+
+  const clean = sanitizeMetrics(metrics);
+  db.prepare(
+    `INSERT INTO adventurer_stats (
+       adventurer_id, reaction_score, timing_score, scanning_score, memory_score, processing_score,
+       best_reaction_ms, best_strike_ms, best_fall_speed, calibrated
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    id,
+    clean?.reaction ?? 50,
+    clean?.timing ?? 50,
+    clean?.scanning ?? 50,
+    clean?.memory ?? 50,
+    clean?.processing ?? 50,
+    clean?.bestReactionMs ?? null,
+    clean?.bestStrikeMs ?? null,
+    clean?.bestFallSpeed ?? null,
+    clean?.calibrated ?? 0,
+  );
+
+  return db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(id);
+});
+
 async function createAdventurer(req) {
   const body = await readJson(req);
   const nameCheck = validateName(body.name);
@@ -51,20 +229,7 @@ async function createAdventurer(req) {
   }
 
   const passcodeHash = await hashPasscode(passCheck.passcode);
-  const result = db
-    .prepare(
-      `INSERT INTO adventurers (name, passcode_hash, xp, normal_cleared_at)
-       VALUES (?, ?, ?, datetime('now'))`,
-    )
-    .run(nameCheck.name, passcodeHash, xp);
-
-  const adventurer = db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(result.lastInsertRowid);
-  db.prepare(
-    `INSERT INTO progress (adventurer_id, adventure_id, difficulty, cleared_at)
-     VALUES (?, 'witch', 'normal', datetime('now'))
-     ON CONFLICT(adventurer_id, adventure_id, difficulty) DO NOTHING`,
-  ).run(adventurer.id);
-
+  const adventurer = createAdventurerTx(nameCheck.name, passcodeHash, xp, body.metrics);
   const session = createSession(adventurer.id);
   return withSession(adventurer, session.token, session.expiresAt);
 }
@@ -104,6 +269,289 @@ function logout(req) {
   };
 }
 
+function guildState(req) {
+  const adventurer = adventurerFromSession(sessionToken(req));
+  if (!adventurer) return { status: 401, body: { error: 'No session.' } };
+  return { status: 200, body: buildGuildState(adventurer.id) };
+}
+
+function completeGuildIntro(req) {
+  const adventurer = adventurerFromSession(sessionToken(req));
+  if (!adventurer) return { status: 401, body: { error: 'No session.' } };
+  db.prepare(`UPDATE adventurers SET guild_intro_done = 1 WHERE id = ?`).run(adventurer.id);
+  const updated = db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(adventurer.id);
+  return { status: 200, body: publicAdventurer(updated) };
+}
+
+const completeExamTx = db.transaction((adventurerId, targetRank, exam, metrics) => {
+  db.prepare(
+    `UPDATE adventurers
+     SET xp = xp + ?,
+         gold = gold + ?,
+         rank = ?
+     WHERE id = ?`,
+  ).run(exam.rewardXp, exam.rewardGold, targetRank, adventurerId);
+
+  db.prepare(
+    `INSERT INTO rank_exams (adventurer_id, target_rank, cleared_at)
+     VALUES (?, ?, datetime('now'))
+     ON CONFLICT(adventurer_id, target_rank) DO NOTHING`,
+  ).run(adventurerId, targetRank);
+
+  mergeStats(adventurerId, metrics);
+
+  return {
+    xp: exam.rewardXp,
+    gold: exam.rewardGold,
+    guildPoints: 0,
+    drops: [],
+    promotedTo: targetRank,
+  };
+});
+
+const completeQuestTx = db.transaction((adventurerId, questId, difficulty, reward, runXp, metrics) => {
+  const xpAward = Math.max(reward.xp, runXp);
+  const setHard = questId === 'witch' && difficulty === 'hard';
+
+  db.prepare(
+    `UPDATE adventurers
+     SET xp = xp + ?,
+         gold = gold + ?,
+         guild_points = guild_points + ?,
+         hard_cleared_at = CASE WHEN ? THEN COALESCE(hard_cleared_at, datetime('now')) ELSE hard_cleared_at END
+     WHERE id = ?`,
+  ).run(xpAward, reward.gold, reward.guildPoints, setHard ? 1 : 0, adventurerId);
+
+  db.prepare(
+    `INSERT INTO progress (adventurer_id, adventure_id, difficulty, cleared_at)
+     VALUES (?, ?, ?, datetime('now'))
+     ON CONFLICT(adventurer_id, adventure_id, difficulty) DO NOTHING`,
+  ).run(adventurerId, questId, difficulty);
+
+  const drops = [];
+  for (const drop of reward.drops ?? []) {
+    addInventoryItem(adventurerId, drop.itemId, drop.qty);
+    const def = ITEM_BY_ID[drop.itemId];
+    drops.push({ itemId: drop.itemId, name: def?.name ?? drop.itemId, qty: drop.qty });
+  }
+
+  mergeStats(adventurerId, metrics);
+
+  return {
+    xp: xpAward,
+    gold: reward.gold,
+    guildPoints: reward.guildPoints,
+    drops,
+    promotedTo: null,
+  };
+});
+
+async function completeRun(req) {
+  const adventurer = adventurerFromSession(sessionToken(req));
+  if (!adventurer) return { status: 401, body: { error: 'No session.' } };
+
+  const body = await readJson(req);
+  const isRankExam = Boolean(body.isRankExam);
+
+  if (isRankExam) {
+    const nextRank = nextRankOf(adventurer.rank || 'F');
+    const targetRank = typeof body.targetRank === 'string' ? body.targetRank : '';
+    if (!nextRank || targetRank !== nextRank.id) {
+      return { status: 403, body: { error: 'That rank trial is not available to you.' } };
+    }
+    if ((adventurer.guild_points ?? 0) < nextRank.pointsRequired) {
+      return { status: 403, body: { error: 'You have not earned enough Guild Points yet.' } };
+    }
+    const exam = RANK_EXAMS[targetRank];
+    if (!exam) return { status: 400, body: { error: 'Unknown rank trial.' } };
+
+    const rewards = completeExamTx(adventurer.id, targetRank, exam, body.metrics);
+    return {
+      status: 200,
+      body: { rewards, guild: buildGuildState(adventurer.id) },
+    };
+  }
+
+  const questId = typeof body.questId === 'string' ? body.questId : '';
+  const difficulty = typeof body.difficulty === 'string' ? body.difficulty : 'normal';
+  const quest = QUEST_BY_ID[questId];
+  if (!quest || !DIFFICULTY_ORDER.includes(difficulty)) {
+    return { status: 400, body: { error: 'Unknown quest or difficulty.' } };
+  }
+
+  const clearedSet = getClearedSet(adventurer);
+  if (!isDifficultyUnlocked(questId, difficulty, clearedSet, adventurer.rank || 'F')) {
+    return {
+      status: 403,
+      body: { error: 'Clear the prior difficulty and meet the rank requirement first.' },
+    };
+  }
+
+  const reward = quest.rewards[difficulty];
+  const runXp = Math.max(0, Math.min(5_000, Number.parseInt(body.xp, 10) || 0));
+  const rewards = completeQuestTx(adventurer.id, questId, difficulty, reward, runXp, body.metrics);
+
+  return {
+    status: 200,
+    body: { rewards, guild: buildGuildState(adventurer.id) },
+  };
+}
+
+const EQUIP_COLUMN = {
+  weapon: 'equipped_weapon',
+  armor: 'equipped_armor',
+  enchantment: 'equipped_enchantment',
+};
+
+async function equipItem(req) {
+  const adventurer = adventurerFromSession(sessionToken(req));
+  if (!adventurer) return { status: 401, body: { error: 'No session.' } };
+
+  const body = await readJson(req);
+  const slot = typeof body.slot === 'string' ? body.slot : '';
+  const column = EQUIP_COLUMN[slot];
+  if (!column) return { status: 400, body: { error: 'Invalid equipment slot.' } };
+
+  const itemId = body.itemId === null || body.itemId === '' ? null : String(body.itemId);
+  if (itemId !== null) {
+    const def = ITEM_BY_ID[itemId];
+    if (!def || def.category !== slot) {
+      return { status: 400, body: { error: 'That item does not fit this slot.' } };
+    }
+    const owned = db
+      .prepare(`SELECT quantity FROM inventory WHERE adventurer_id = ? AND item_id = ?`)
+      .get(adventurer.id, itemId);
+    if (!owned || owned.quantity < 1) {
+      return { status: 400, body: { error: 'You do not own that item.' } };
+    }
+  }
+
+  db.prepare(`UPDATE adventurers SET ${column} = ? WHERE id = ?`).run(itemId, adventurer.id);
+  return { status: 200, body: { guild: buildGuildState(adventurer.id) } };
+}
+
+const buyItemTx = db.transaction((adventurerId, item, quantity, totalCost) => {
+  db.prepare(`UPDATE adventurers SET gold = gold - ? WHERE id = ?`).run(totalCost, adventurerId);
+  addInventoryItem(adventurerId, item.id, quantity);
+});
+
+async function buyItem(req) {
+  const adventurer = adventurerFromSession(sessionToken(req));
+  if (!adventurer) return { status: 401, body: { error: 'No session.' } };
+
+  const body = await readJson(req);
+  const itemId = typeof body.itemId === 'string' ? body.itemId : '';
+  const item = ITEM_BY_ID[itemId];
+  if (!item || !item.shop || item.buyPrice <= 0) {
+    return { status: 400, body: { error: 'That item is not for sale.' } };
+  }
+  if (rankIndex(adventurer.rank || 'F') < rankIndex(item.minRank)) {
+    return { status: 403, body: { error: `Requires Rank ${item.minRank}.` } };
+  }
+
+  const quantity = item.stackable
+    ? Math.max(1, Math.min(20, Number.parseInt(body.quantity, 10) || 1))
+    : 1;
+
+  if (!item.stackable) {
+    const owned = db
+      .prepare(`SELECT quantity FROM inventory WHERE adventurer_id = ? AND item_id = ?`)
+      .get(adventurer.id, item.id);
+    if (owned && owned.quantity > 0) {
+      return { status: 409, body: { error: 'You already own this item.' } };
+    }
+  }
+
+  const totalCost = item.buyPrice * quantity;
+  if ((adventurer.gold ?? 0) < totalCost) {
+    return { status: 400, body: { error: 'Not enough gold.' } };
+  }
+
+  buyItemTx(adventurer.id, item, quantity, totalCost);
+  return { status: 200, body: { guild: buildGuildState(adventurer.id) } };
+}
+
+const sellItemTx = db.transaction((adventurerId, item, quantity, currentQty, earned) => {
+  if (currentQty <= quantity) {
+    db.prepare(`DELETE FROM inventory WHERE adventurer_id = ? AND item_id = ?`).run(
+      adventurerId,
+      item.id,
+    );
+  } else {
+    db.prepare(
+      `UPDATE inventory SET quantity = quantity - ? WHERE adventurer_id = ? AND item_id = ?`,
+    ).run(quantity, adventurerId, item.id);
+  }
+  db.prepare(`UPDATE adventurers SET gold = gold + ? WHERE id = ?`).run(earned, adventurerId);
+});
+
+async function sellItem(req) {
+  const adventurer = adventurerFromSession(sessionToken(req));
+  if (!adventurer) return { status: 401, body: { error: 'No session.' } };
+
+  const body = await readJson(req);
+  const itemId = typeof body.itemId === 'string' ? body.itemId : '';
+  const item = ITEM_BY_ID[itemId];
+  if (!item || item.sellPrice <= 0) {
+    return { status: 400, body: { error: 'Merchants will not buy that item.' } };
+  }
+
+  if (
+    adventurer.equipped_weapon === itemId ||
+    adventurer.equipped_armor === itemId ||
+    adventurer.equipped_enchantment === itemId
+  ) {
+    return { status: 400, body: { error: 'Unequip that item before selling it.' } };
+  }
+
+  const owned = db
+    .prepare(`SELECT quantity FROM inventory WHERE adventurer_id = ? AND item_id = ?`)
+    .get(adventurer.id, itemId);
+  if (!owned || owned.quantity < 1) {
+    return { status: 400, body: { error: 'You do not own that item.' } };
+  }
+
+  const quantity = Math.max(1, Math.min(owned.quantity, Number.parseInt(body.quantity, 10) || 1));
+  const earned = item.sellPrice * quantity;
+  sellItemTx(adventurer.id, item, quantity, owned.quantity, earned);
+  return { status: 200, body: { earned, guild: buildGuildState(adventurer.id) } };
+}
+
+const consumePotionTx = db.transaction((adventurerId, itemId, currentQty) => {
+  if (currentQty <= 1) {
+    db.prepare(`DELETE FROM inventory WHERE adventurer_id = ? AND item_id = ?`).run(
+      adventurerId,
+      itemId,
+    );
+  } else {
+    db.prepare(
+      `UPDATE inventory SET quantity = quantity - 1 WHERE adventurer_id = ? AND item_id = ?`,
+    ).run(adventurerId, itemId);
+  }
+});
+
+async function consumePotion(req) {
+  const adventurer = adventurerFromSession(sessionToken(req));
+  if (!adventurer) return { status: 401, body: { error: 'No session.' } };
+
+  const body = await readJson(req);
+  const itemId = typeof body.itemId === 'string' ? body.itemId : '';
+  const item = ITEM_BY_ID[itemId];
+  if (!item || item.category !== 'potion') {
+    return { status: 400, body: { error: 'That is not a potion.' } };
+  }
+
+  const owned = db
+    .prepare(`SELECT quantity FROM inventory WHERE adventurer_id = ? AND item_id = ?`)
+    .get(adventurer.id, itemId);
+  if (!owned || owned.quantity < 1) {
+    return { status: 400, body: { error: 'You have none left.' } };
+  }
+
+  consumePotionTx(adventurer.id, itemId, owned.quantity);
+  return { status: 200, body: { itemId, guild: buildGuildState(adventurer.id) } };
+}
+
 async function hardClear(req) {
   const adventurer = adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
@@ -134,18 +582,12 @@ async function hardClear(req) {
 function listAdventures(req) {
   const adventurer = adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
-  if (!adventurer.hard_cleared_at) {
-    return { status: 403, body: { error: 'The harder path must be cleared first.' } };
-  }
   return { status: 200, body: { adventures: ADVENTURE_CATALOG } };
 }
 
 async function setRecoveryEmail(req) {
   const adventurer = adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
-  if (!adventurer.hard_cleared_at) {
-    return { status: 403, body: { error: 'The harder path must be cleared first.' } };
-  }
 
   const body = await readJson(req);
   const emailCheck = validateEmail(body.email);
@@ -260,8 +702,36 @@ export async function handleApi(req, res, pathname) {
       const result = logout(req);
       return sendJson(res, result.status, result.body, result.headers);
     }
+    if (req.method === 'GET' && pathname === '/api/guild/state') {
+      const result = guildState(req);
+      return sendJson(res, result.status, result.body);
+    }
+    if (req.method === 'POST' && pathname === '/api/guild/intro-complete') {
+      const result = completeGuildIntro(req);
+      return sendJson(res, result.status, result.body);
+    }
+    if (req.method === 'POST' && pathname === '/api/runs/complete') {
+      const result = await completeRun(req);
+      return sendJson(res, result.status, result.body);
+    }
     if (req.method === 'POST' && pathname === '/api/runs/hard-clear') {
       const result = await hardClear(req);
+      return sendJson(res, result.status, result.body);
+    }
+    if (req.method === 'POST' && pathname === '/api/inventory/equip') {
+      const result = await equipItem(req);
+      return sendJson(res, result.status, result.body);
+    }
+    if (req.method === 'POST' && pathname === '/api/shop/buy') {
+      const result = await buyItem(req);
+      return sendJson(res, result.status, result.body);
+    }
+    if (req.method === 'POST' && pathname === '/api/shop/sell') {
+      const result = await sellItem(req);
+      return sendJson(res, result.status, result.body);
+    }
+    if (req.method === 'POST' && pathname === '/api/potions/consume') {
+      const result = await consumePotion(req);
       return sendJson(res, result.status, result.body);
     }
     if (req.method === 'GET' && pathname === '/api/adventures') {

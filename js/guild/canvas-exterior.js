@@ -72,6 +72,8 @@ const SIGN_DEFS = [
     phase: 0.2,
     freq: 1.05,
     amp: 0.3,
+    swingDir: -1, // faces left-front -> swings perpendicular (left/right)
+    mass: 1.15,
     glow: false,
   },
   {
@@ -84,6 +86,8 @@ const SIGN_DEFS = [
     phase: 1.5,
     freq: 0.92,
     amp: 0.26,
+    swingDir: 1, // faces right-front
+    mass: 1.3,
     glow: false,
   },
   {
@@ -96,6 +100,8 @@ const SIGN_DEFS = [
     phase: 2.8,
     freq: 1.24,
     amp: 0.38,
+    swingDir: -1, // faces left-front
+    mass: 0.9,
     glow: false,
   },
   {
@@ -108,6 +114,8 @@ const SIGN_DEFS = [
     phase: 3.9,
     freq: 1.12,
     amp: 0.34,
+    swingDir: 1, // faces right-front
+    mass: 1.0,
     glow: true,
   },
 ];
@@ -309,14 +317,69 @@ export function createExteriorRenderer() {
   const breezeMotes = Array.from({ length: 24 }, () => ({
     x: rng() * WORLD_W,
     y: 350 + rng() * 340,
-    speed: 18 + rng() * 26,
+    speed: 6 + rng() * 10,
+    bobSpeed: 0.55 + rng() * 0.45,
+    bobAmp: 6 + rng() * 6,
     phase: rng() * Math.PI * 2,
     size: 1.2 + rng() * 1.8,
     isEmber: rng() < 0.45,
   }));
 
+  // Per-sign damped pendulum physics state driven by randomized gusty wind
+  let lastTime = -1;
+  let nextGustAt = 0.8;
+  let gustStrength = 0.45;
+  let gustEndAt = 2.6;
+  const signPhysics = SIGN_DEFS.map((def) => ({
+    angle: (rng() - 0.5) * 0.08,
+    vel: 0,
+    seed: def.phase * 3.7 + 1.3,
+  }));
+
+  function stepSignPhysics(time, motion) {
+    if (lastTime < 0) {
+      lastTime = time;
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0.001, time - lastTime));
+    lastTime = time;
+
+    // Occasionally trigger a new random wind gust of varying strength & duration
+    if (time >= nextGustAt) {
+      const calm = Math.random() < 0.25;
+      gustStrength = calm ? 0.1 + Math.random() * 0.18 : 0.42 + Math.random() * 0.82;
+      const dur = 1.2 + Math.random() * 2.4;
+      gustEndAt = time + dur;
+      nextGustAt = gustEndAt + 0.6 + Math.random() * 2.2;
+    }
+    const activeGust = time < gustEndAt ? gustStrength : 0.18;
+
+    for (let i = 0; i < SIGN_DEFS.length; i += 1) {
+      const def = SIGN_DEFS[i];
+      const st = signPhysics[i];
+      const localNoise = organicNoise(time * 0.9 + st.seed, st.seed * 0.6);
+      const localBurst = organicNoise(time * 2.1 + st.seed * 1.4, st.seed * 1.9);
+      const windTorque = (localNoise * 0.65 + localBurst * 0.35) * activeGust * def.amp * 7.8 * motion;
+
+      const stiffness = (6.2 * def.freq * def.freq) / def.mass;
+      const damping = 1.35 / def.mass;
+      const accel = -stiffness * st.angle - damping * st.vel + windTorque;
+      st.vel += accel * dt;
+      st.angle += st.vel * dt;
+      // Soft physical clamp so gusts feel lively without ever flipping the sign upside down
+      if (st.angle > 0.42) {
+        st.angle = 0.42;
+        st.vel *= -0.35;
+      } else if (st.angle < -0.42) {
+        st.angle = -0.42;
+        st.vel *= -0.35;
+      }
+    }
+  }
+
   function render(ctx, { time, camX, offsetX = 0, offsetY = 0, vw, vh, scale, hoveredId, guidedIds, reducedMotion }) {
     const motion = reducedMotion ? 0.12 : 1;
+    stepSignPhysics(time, motion);
     // Unified evening breeze wave with gentle gusts
     const gust = Math.max(0, Math.sin(time * 0.42 + 0.6)) * 0.72;
     const breeze = (Math.sin(time * 1.15) * 0.58 + Math.sin(time * 2.55) * 0.24 + gust) * motion;
@@ -409,29 +472,32 @@ export function createExteriorRenderer() {
     ctx.drawImage(arcaneGlow, 1814, 568, 84, 84);
     ctx.restore();
 
-    // 8. Separate hanging shop signs, both chains seated on the underside of each bar
+    // 8. Separate hanging shop signs swinging like rigid hinged boards in gusty wind.
+    // Both chains stay pinned on the bar line while the bottom shears along each sign's
+    // perpendicular face axis with only subtle vertical arc foreshortening (no squishing).
     if (signs) {
-      for (const s of signs) {
+      for (let i = 0; i < signs.length; i += 1) {
+        const s = signs[i];
         const { def, img: signImg } = s;
         if (!signImg.complete || !signImg.naturalWidth) continue;
 
         const pose = signHangPose(def);
-        const pitch =
-          (breeze * def.amp * 0.65 + Math.sin(time * def.freq + def.phase) * def.amp * 0.55) *
-          motion;
-        const scaleY = Math.cos(pitch);
+        const angle = signPhysics[i].angle * motion;
+        const shearX = Math.sin(angle) * 0.34 * def.swingDir;
+        const scaleY = 1 - (1 - Math.cos(angle)) * 0.22;
         const srcW = signImg.naturalWidth;
         const srcH = signImg.naturalHeight;
         const drawnW = srcW * pose.scale;
         const drawnH = srcH * pose.scale;
+        const shadowShiftX = shearX * drawnH * 0.48;
 
-        // Subtle soft shadow behind the hanging sign for depth against the wall
+        // Soft shadow shifting laterally with the swinging bottom of the sign
         ctx.save();
         ctx.globalAlpha = 0.2;
         ctx.fillStyle = '#120b07';
         ctx.beginPath();
         ctx.ellipse(
-          pose.midX + 4,
+          pose.midX + 4 + shadowShiftX,
           pose.midY + drawnH * 0.56 * scaleY,
           drawnW * 0.4,
           drawnH * 0.34 * scaleY,
@@ -443,9 +509,10 @@ export function createExteriorRenderer() {
         ctx.restore();
 
         ctx.save();
-        // Pitch from the hang line so the chains stay on the bar while the board swings
+        // Hinge on the hang line: shearX = 0 at the top bar so chains never slide off,
+        // while the board swings smoothly perpendicular to its painted face
         ctx.translate(pose.midX, pose.midY);
-        ctx.scale(1, scaleY);
+        ctx.transform(1, 0, shearX, scaleY, 0, 0);
         ctx.translate(-pose.midX, -pose.midY);
         ctx.translate(def.hangL.x, def.hangL.y);
         ctx.rotate(pose.rot);
@@ -467,13 +534,16 @@ export function createExteriorRenderer() {
       }
     }
 
-    // 9. Wind-blown embers & evening motes skimming across the cobbles
+    // 9. Gentle drifting embers & evening motes floating across the cobbles
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const m of breezeMotes) {
-      const mx = ((m.x + time * m.speed * (1 + Math.max(0, breeze * 0.45)) * motion) % (WORLD_W + 60)) - 30;
-      const my = m.y + Math.sin(time * 1.8 + m.phase) * 14 * motion;
-      ctx.fillStyle = m.isEmber ? 'rgba(255, 168, 86, 0.56)' : 'rgba(232, 214, 248, 0.32)';
+      const mx = ((m.x + time * m.speed * motion) % (WORLD_W + 60)) - 30;
+      const my = m.y + Math.sin(time * m.bobSpeed + m.phase) * m.bobAmp * motion;
+      const twinkle = 0.72 + 0.28 * Math.sin(time * 1.3 + m.phase);
+      ctx.fillStyle = m.isEmber
+        ? `rgba(255, 168, 86, ${(0.52 * twinkle).toFixed(3)})`
+        : `rgba(232, 214, 248, ${(0.3 * twinkle).toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(mx, my, m.size, 0, Math.PI * 2);
       ctx.fill();

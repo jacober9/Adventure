@@ -41,6 +41,7 @@ import {
   showHud,
 } from './hud.js';
 import { createPlaceholder } from './dev/placeholder.js';
+import { closeIdentifyModal, openIdentifyModal } from './identify-modal.js';
 
 export const SCENE_ORDER = [
   'landing',
@@ -63,7 +64,7 @@ export const SCENE_ORDER = [
 const DEATH_SCENE = 'cliff';
 
 // Scenes that do not show the HUD unless the module says otherwise.
-const HUD_HIDDEN = new Set(['landing', 'ledger', 'quest-result']);
+const HUD_HIDDEN = new Set(['ledger', 'quest-result']);
 
 const STORAGE_KEY = 'witch.run';
 const stageEl = document.getElementById('stage');
@@ -201,6 +202,7 @@ function save() {
         isRankExam: state.isRankExam,
         targetRank: state.targetRank,
         runMetrics: state.runMetrics,
+        pendingSignup: state.pendingSignup,
       }),
     );
   } catch {
@@ -231,6 +233,7 @@ function load() {
       isRankExam: Boolean(saved.isRankExam),
       targetRank: typeof saved.targetRank === 'string' ? saved.targetRank : null,
       runMetrics: normalizeMetrics(saved.runMetrics),
+      pendingSignup: Boolean(saved.pendingSignup),
     };
   } catch {
     return null;
@@ -332,7 +335,7 @@ export async function abandonAdventurer() {
 }
 
 bindIdentityMenu({
-  onIdentify: () => go('ledger'),
+  onIdentify: () => openIdentifyModal({ inputMode: state.inputMode }),
   onAbandon: () => abandonAdventurer(),
   onGuild: () => {
     sealAndRecordRun('abandoned', null);
@@ -480,9 +483,14 @@ async function finishOrAdvance(id) {
   await sealAndRecordRun('passed', null);
 
   if (state.name === 'You') {
-    state.pendingSignup = true;
-    save();
-    return go('guild-arrival');
+    // Registration is earned only by clearing Save the Princess on medium (normal).
+    if (state.questId === 'witch' && !state.isRankExam && state.difficultyName === 'normal') {
+      state.pendingSignup = true;
+      save();
+      return go('guild-arrival');
+    }
+    clearSavedRun();
+    return go('landing');
   }
 
   if (isWitchRun && !state.guild?.adventurer?.guildIntroDone) {
@@ -585,7 +593,7 @@ function damage(amount, { defer = false } = {}) {
   return state.health;
 }
 
-/** Death: anonymous players return to the cliff; registered adventurers return to the Guild Hall. */
+/** Death: lose every heart and the run starts over on the cliff, facing the gunman. */
 function die() {
   if (activeRecorder?.isStageActive()) {
     activeRecorder.endStage(false, { hearts_remaining: 0, died: true });
@@ -595,11 +603,10 @@ function die() {
   state.stageFocusBonusMs = 0;
   state.runXp = 0;
   state.runMetrics = createEmptyMetrics();
-  const returnScene = state.name === 'You' ? DEATH_SCENE : 'guild';
-  state.isRankExam = false;
-  state.targetRank = null;
+  const returnScene = state.questScenes.includes('cliff') ? DEATH_SCENE : state.questScenes[0] || DEATH_SCENE;
   state.health = maxHealth();
   clearSavedRun();
+  resetRecorder();
   return go(returnScene);
 }
 
@@ -640,6 +647,7 @@ async function enter(id) {
 /** Change scene behind the smoke. */
 export function go(id) {
   if (!SCENE_ORDER.includes(id)) throw new Error(`Unknown scene: ${id}`);
+  closeIdentifyModal();
   generation += 1; // old context is dead from this moment
   let release;
   const done = smokeTransition(async () => {
@@ -770,6 +778,7 @@ export async function boot() {
     state.isRankExam = saved.isRankExam;
     state.targetRank = saved.targetRank;
     state.runMetrics = saved.runMetrics;
+    state.pendingSignup = saved.pendingSignup;
     const hearts = maxHealth();
     state.health = Math.min(hearts, Math.max(0.01, saved.health || hearts));
     state.runXp = saved.runXp;
@@ -801,18 +810,19 @@ export async function boot() {
     }
   }
 
-  // First-clear signup only when the player is still anonymous.
-  if ((id === 'ledger' || id === 'epilogue' || id === 'guild-arrival') && state.name === 'You') {
+  // First-clear signup only when the player is still anonymous and reached the hall.
+  if (
+    (id === 'ledger' || id === 'epilogue' || id === 'guild-arrival' || id === 'guild') &&
+    state.name === 'You'
+  ) {
     state.pendingSignup = true;
   }
 
-  // Authenticated adventurers with no active mid-quest scene land straight in the Guild Hall.
+  // Signed-in adventurers skip the landing puzzle and open in the Guild Hall.
+  // Mid-quest refreshes still resume the saved challenge.
   if (state.name !== 'You' && !recoveryIntent) {
     const devScene = import.meta.env.DEV && params.get('scene');
-    if (
-      !devScene &&
-      (id === 'landing' || id === 'ledger' || id === 'epilogue' || id === 'quest-result')
-    ) {
+    if (!devScene && (id === 'landing' || id === 'ledger' || id === 'epilogue')) {
       id = 'guild';
       state.pendingSignup = false;
     }

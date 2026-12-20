@@ -230,11 +230,25 @@ async function createAdventurer(req) {
     return { status: 409, body: { error: 'That name is already written in the ledger.' } };
   }
 
+  const attempts = Array.isArray(body.attempts) ? body.attempts : [];
+  const savedThePrincess = attempts.some((attempt) => {
+    if (!attempt || typeof attempt !== 'object') return false;
+    const questId = typeof attempt.quest_id === 'string' ? attempt.quest_id : 'witch';
+    const difficulty = typeof attempt.difficulty === 'string' ? attempt.difficulty : 'normal';
+    return questId === 'witch' && difficulty === 'normal' && attempt.outcome === 'passed' && !attempt.is_rank_exam;
+  });
+  if (!savedThePrincess) {
+    return {
+      status: 403,
+      body: { error: 'You must save the princess on medium difficulty before you can register as an adventurer.' },
+    };
+  }
+
   const passcodeHash = await hashPasscode(passCheck.passcode);
   const adventurer = createAdventurerTx(nameCheck.name, passcodeHash, xp, body.metrics);
-  if (Array.isArray(body.attempts) && body.attempts.length > 0) {
+  if (attempts.length > 0) {
     try {
-      ingestAttempts(adventurer.id, body.attempts);
+      ingestAttempts(adventurer.id, attempts);
     } catch (err) {
       console.error('Failed to claim guest attempts on signup:', err);
     }

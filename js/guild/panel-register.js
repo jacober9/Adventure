@@ -37,11 +37,12 @@ export function openRegisterPanel(
     initialMode = 'create',
     closeable = true,
     inputMode = 'keyboard',
+    allowCreate = initialMode === 'create',
     onSuccess,
     onClose,
   } = {},
 ) {
-  let mode = initialMode;
+  let mode = initialMode === 'create' && !allowCreate ? 'login' : initialMode;
 
   const modal = openModal(root, lc, {
     title: mode === 'account' ? 'Guild Registrar Ledger' : 'Adventurer Registration',
@@ -131,6 +132,8 @@ export function openRegisterPanel(
       'quiet',
       mode === 'create' ? copy.inviteCreate : mode === 'forgot' ? copy.inviteForgot : copy.inviteLogin,
     );
+    const gate =
+      mode === 'login' || mode === 'forgot' ? el('p', 'identify-gate quiet', copy.mustRegisterFirst) : null;
 
     const nameField = makeField(copy.nameLabel, 'text', 'name', {
       autocomplete: 'username',
@@ -162,7 +165,7 @@ export function openRegisterPanel(
     switchBtn.className = 'link-button ledger-switch quiet';
     switchBtn.textContent =
       mode === 'forgot' ? copy.switchFromForgot : mode === 'create' ? copy.switchToLogin : copy.switchToCreate;
-    switches.append(switchBtn);
+    if (mode === 'create' || mode === 'forgot' || allowCreate) switches.append(switchBtn);
 
     let forgotBtn = null;
     if (mode === 'login') {
@@ -181,13 +184,14 @@ export function openRegisterPanel(
     hints.append(el('p', 'ledger-aside quiet', copy.nameHint));
     if (mode !== 'forgot') hints.append(el('p', 'ledger-aside quiet', copy.passcodeHint));
 
-    modal.body.replaceChildren(invite, form, switches, hints);
+    modal.body.replaceChildren(...[invite, gate, form, switches, hints].filter(Boolean));
 
     if (inputMode !== 'touch') nameField.input.focus({ preventScroll: true });
 
     switchBtn.addEventListener('click', () => {
       if (mode === 'forgot') mode = 'login';
-      else mode = mode === 'create' ? 'login' : 'create';
+      else if (mode === 'create') mode = 'login';
+      else if (allowCreate) mode = 'create';
       renderAuth();
     });
     forgotBtn?.addEventListener('click', () => {
@@ -220,6 +224,13 @@ export function openRegisterPanel(
           await forgotPasscode(name);
           note.textContent = copy.forgotSent;
           note.hidden = false;
+          submit.disabled = false;
+          return;
+        }
+
+        if (mode === 'create' && !getState().pendingSignup) {
+          error.textContent = copy.mustRegisterFirst;
+          error.hidden = false;
           submit.disabled = false;
           return;
         }

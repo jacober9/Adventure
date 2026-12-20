@@ -282,6 +282,7 @@ export function mount(root, ctx) {
         trackModal((onClose) =>
           openRegisterPanel(root, lc, {
             initialMode: 'create',
+            allowCreate: true,
             closeable: true,
             inputMode: ctx.inputMode,
             onSuccess: ({ guild: nextGuild }) => {

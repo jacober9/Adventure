@@ -7,18 +7,14 @@
   background: var(--night);
 }
 
-.landing-returning {
-  position: absolute;
-  bottom: 2rem;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: var(--text-small);
-  border-bottom-color: transparent;
+.identify-modal-backdrop {
+  z-index: 45;
 }
 
-.landing-returning:hover {
-  color: var(--parchment);
-  border-bottom-color: var(--quiet);
+.identify-gate {
+  margin: 0.85rem 0 0;
+  font-size: var(--text-small);
+  font-style: italic;
 }
 
 .guild-loot-note {

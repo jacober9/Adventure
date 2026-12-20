@@ -71,7 +71,8 @@ async function run(root, ctx) {
     return;
   }
 
-  let mode = ctx.pendingSignup ? 'create' : intent?.purpose === 'forgot' ? 'forgot' : 'login';
+  const allowCreate = Boolean(ctx.pendingSignup);
+  let mode = allowCreate ? 'create' : intent?.purpose === 'forgot' ? 'forgot' : 'login';
 
   const wrap = el('div', 'story ledger');
   wrap.append(el('h2', 'page-heading small-caps quiet', copy.heading));
@@ -116,6 +117,8 @@ async function run(root, ctx) {
   form.append(nameField.row, passField.row, error, note, submit);
   wrap.append(form);
   wrap.append(switches);
+  const registerGate = el('p', 'ledger-aside quiet', copy.mustRegisterFirst);
+  wrap.append(registerGate);
   wrap.append(el('p', 'ledger-aside quiet', copy.nameHint));
   const passHint = el('p', 'ledger-aside quiet', copy.passcodeHint);
   wrap.append(passHint);
@@ -140,9 +143,11 @@ async function run(root, ctx) {
         : mode === 'create'
           ? copy.switchToLogin
           : copy.switchToCreate;
+    switcher.hidden = mode === 'login' && !allowCreate;
     forgotSwitch.hidden = mode === 'forgot' || mode === 'create';
     passField.row.hidden = mode === 'forgot';
     passHint.hidden = mode === 'forgot';
+    registerGate.hidden = mode === 'create';
     passField.input.required = mode !== 'forgot';
     passField.input.autocomplete =
       mode === 'create' ? 'new-password' : 'current-password';
@@ -156,7 +161,8 @@ async function run(root, ctx) {
   lc.on(switcher, 'click', () => {
     if (submit.disabled) return;
     if (mode === 'forgot') mode = 'login';
-    else mode = mode === 'create' ? 'login' : 'create';
+    else if (mode === 'create') mode = 'login';
+    else if (allowCreate) mode = 'create';
     paintMode();
     focusField(nameField.input, ctx.inputMode);
   });
@@ -198,6 +204,14 @@ async function run(root, ctx) {
           await forgotPasscode(name);
           note.textContent = copy.forgotSent;
           note.hidden = false;
+          submit.disabled = false;
+          switcher.disabled = false;
+          forgotSwitch.disabled = false;
+          return;
+        }
+
+        if (mode === 'create' && !allowCreate) {
+          showError(error, copy.mustRegisterFirst);
           submit.disabled = false;
           switcher.disabled = false;
           forgotSwitch.disabled = false;

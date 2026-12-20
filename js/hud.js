@@ -176,7 +176,7 @@ function paintMenu() {
       menuItem('Return to the guild', () => handlers.onGuild?.()),
     );
   } else {
-    menu.append(menuItem('Identify', () => handlers.onIdentify?.()));
+    menu.append(menuItem('Identify yourself', () => handlers.onIdentify?.()));
   }
 }
 

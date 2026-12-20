@@ -235,10 +235,22 @@ export const epilogue = {
   },
 };
 
+export const identify = {
+  title: 'Identify Yourself',
+  subtitle: 'Speak the name already written in the Guild ledger.',
+  invite:
+    'If you already have an adventurer, sign in with your name and passcode. You will stay where you are; hover your name again to return to the guild.',
+  mustRegisterFirst:
+    'If you are not registered as an adventurer yet, you must save the princess first to register.',
+  submit: 'Sign in',
+};
+
 export const ledger = {
   heading: 'The Adventurer’s Ledger',
   inviteCreate: 'Write your name in the ledger, and a passcode only you will know.',
   inviteLogin: 'Speak the name already written here, and the passcode that opens it.',
+  mustRegisterFirst:
+    'If you are not registered as an adventurer yet, you must save the princess first to register.',
   inviteForgot: 'Speak only the name. If a verified recovery email exists, a letter will find it.',
   nameLabel: 'Adventurer name',
   passcodeLabel: 'Passcode',

@@ -1,9 +1,10 @@
 import { landing } from '../copy.js';
+import { startRun } from '../game.js';
 import { createLifecycle, el } from '../scene-kit.js';
 import { rand } from '../util.js';
 
 export const kind = 'story';
-export const hud = false;
+export const hud = true;
 
 const PASSWORD = 'accept';
 
@@ -55,14 +56,6 @@ export function mount(root, ctx) {
   for (const line of landing.lines) story.append(el('p', 'landing-line', line));
   root.append(story);
 
-  const returning = el('button', 'link-button landing-returning quiet', 'I am already an adventurer');
-  returning.type = 'button';
-  root.append(returning);
-  lc.on(returning, 'click', () => {
-    if (finished) return;
-    ctx.go('ledger');
-  });
-
   const letters = [...story.querySelectorAll('em')];
   let progress = 0;
   let finished = false;
@@ -99,11 +92,10 @@ export function mount(root, ctx) {
   };
 
   const finish = async () => {
-    returning.remove();
     await lc.wait(350);
     await evaporate(story, root);
     await lc.wait(4200); // "after a few seconds"
-    ctx.next();
+    startRun('normal');
   };
 
   const findNearLetter = (clientX, clientY) => {

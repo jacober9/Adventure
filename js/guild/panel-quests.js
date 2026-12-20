@@ -1,16 +1,22 @@
 // Quest Board modal: pinned parchment notices with strict sequential Normal -> Hard -> Nightmare unlocks.
 
 import { DIFFICULTY_ORDER, ITEM_BY_ID } from '../../shared/catalog.js';
+import { QUEST_TRAINING_MAP, STAT_BY_KEY } from '../../shared/stat-catalog.js';
 import { startQuest } from '../game.js';
 import { el } from '../scene-kit.js';
 import { openModal } from './modal-shell.js';
 
 const DIFF_LABEL = { normal: 'Normal', hard: 'Hard', nightmare: 'Nightmare' };
 
-export function openQuestsPanel(root, lc, { guild, onClose } = {}) {
+export function openQuestsPanel(root, lc, { guild, highlightStatKey = null, onClose } = {}) {
+  const recStat = highlightStatKey ? STAT_BY_KEY[highlightStatKey] : null;
+  const recIds = new Set(highlightStatKey ? QUEST_TRAINING_MAP[highlightStatKey] ?? [] : []);
+
   const modal = openModal(root, lc, {
     title: 'Quest Board',
-    subtitle: 'Clear Normal to unlock Hard; clear Hard to unlock Nightmare',
+    subtitle: recStat
+      ? `Spotlighting contracts to train ${recStat.display_label} (${recStat.guild_alias})`
+      : 'Clear Normal to unlock Hard; clear Hard to unlock Nightmare',
     size: 'wide',
     onClose,
   });
@@ -19,7 +25,8 @@ export function openQuestsPanel(root, lc, { guild, onClose } = {}) {
   const equipped = guild?.adventurer?.equipped ?? {};
   const potions = (guild?.inventory ?? []).filter((i) => i.category === 'potion' && i.quantity > 0);
 
-  let selectedQuestId = quests[0]?.id ?? null;
+  const firstRecommended = quests.find((q) => recIds.has(q.id) && q.rankUnlocked);
+  let selectedQuestId = firstRecommended?.id ?? quests[0]?.id ?? null;
   let selectedDiff = 'normal';
 
   const list = el('div', 'quest-list');
@@ -36,8 +43,19 @@ export function openQuestsPanel(root, lc, { guild, onClose } = {}) {
 
   function render() {
     list.replaceChildren();
+    let scrollTarget = null;
     for (const quest of quests) {
-      const card = el('article', `quest-card${quest.rankUnlocked ? '' : ' is-locked'}`);
+      const isRec = recStat && recIds.has(quest.id) && quest.rankUnlocked;
+      const card = el(
+        'article',
+        `quest-card${quest.rankUnlocked ? '' : ' is-locked'}${isRec ? ' is-recommended' : ''}`,
+      );
+      if (isRec && !scrollTarget) scrollTarget = card;
+      if (isRec) {
+        card.append(
+          el('p', 'quest-rec-banner small-caps', `Recommended for ${recStat.display_label} (${recStat.guild_alias})`),
+        );
+      }
       const top = el('div', 'quest-card-top');
       top.append(el('h3', 'quest-card-title', quest.title));
 
@@ -102,6 +120,9 @@ export function openQuestsPanel(root, lc, { guild, onClose } = {}) {
       }
 
       list.append(card);
+    }
+    if (scrollTarget) {
+      requestAnimationFrame(() => scrollTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
     }
   }
 

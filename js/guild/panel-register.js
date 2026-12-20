@@ -3,6 +3,12 @@
 import { forgotPasscode, login, setRecoveryEmail, signup } from '../api.js';
 import { ledger as copy } from '../copy.js';
 import { finishAuth, getRunMetricsSummary, getState, pendingXp, refreshGuildState } from '../game.js';
+import {
+  claimGuestAttempts,
+  clearGuestAttempts,
+  flushPendingAttempts,
+  peekGuestAttempts,
+} from '../telemetry/attempt-store.js';
 import { el } from '../scene-kit.js';
 import { openModal } from './modal-shell.js';
 
@@ -218,10 +224,24 @@ export function openRegisterPanel(
           return;
         }
 
+        const guestAttempts = mode === 'create' ? peekGuestAttempts() : [];
         const result =
           mode === 'create'
-            ? await signup({ name, passcode, xp: pendingXp(), metrics: getRunMetricsSummary() })
+            ? await signup({
+                name,
+                passcode,
+                xp: pendingXp(),
+                metrics: getRunMetricsSummary(),
+                attempts: guestAttempts,
+              })
             : await login({ name, passcode });
+
+        if (mode === 'create' && guestAttempts.length > 0) {
+          clearGuestAttempts();
+        } else if (mode === 'login') {
+          claimGuestAttempts().catch(() => {});
+        }
+        flushPendingAttempts().catch(() => {});
 
         const adventurer = finishAuth(result);
         let guild = null;

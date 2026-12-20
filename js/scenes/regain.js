@@ -1,5 +1,5 @@
 import { regain as regainCopy } from '../copy.js';
-import { createLifecycle, el, failWith, readPages } from '../scene-kit.js';
+import { afterPaint, createLifecycle, el, failWith, readPages } from '../scene-kit.js';
 import { createRegainBackdrop } from '../regain-backdrop.js';
 import { startWitchLaughter } from '../audio.js';
 import { shuffle } from '../util.js';
@@ -33,11 +33,35 @@ async function run(root, ctx, copy) {
   laughter = startWitchLaughter(); // her laughter, somewhere behind you, now and then
 
   const usedTargets = new Set();
+  const sets = [];
+  const maxSetSize = cfg.pairs[cfg.pairs.length - 1]?.[0] ?? 7;
+  let highestSetCleared = 0;
+  let totalHits = 0;
+  let totalFalsePositives = 0;
+  let totalTargets = 0;
+  let totalRecallMs = 0;
+  ctx.telemetry?.startStage('regain');
+
+  const buildSummary = (heartsRemaining) => ({
+    highest_set_cleared: highestSetCleared,
+    max_set_size: maxSetSize,
+    sets,
+    total_targets: totalTargets,
+    overall_accuracy:
+      totalTargets + totalFalsePositives > 0
+        ? Math.round((totalHits / Math.max(1, totalHits + totalFalsePositives + Math.max(0, totalTargets - totalHits))) * 1000) / 1000
+        : 0,
+    false_positives: totalFalsePositives,
+    recall_time_ms: totalRecallMs,
+    hearts_remaining: heartsRemaining,
+  });
+
   await lc.wait(700);
 
   for (let round = 0; round < cfg.pairs.length; round += 1) {
     const [count, total] = cfg.pairs[round];
     label.textContent = `${round + 1} of ${cfg.pairs.length}`;
+    totalTargets += count;
 
     const targets = pickWords(count, { maxLength: 10, exclude: usedTargets });
     targets.forEach((word) => usedTargets.add(word));
@@ -82,8 +106,14 @@ async function run(root, ctx, copy) {
       }),
     );
 
+    let recallStart = performance.now();
+    afterPaint(lc, () => {
+      recallStart = performance.now();
+    });
+
     const cleared = await new Promise((resolve) => {
       let found = 0;
+      let roundFp = 0;
       const local = new AbortController(); // this round's clicks only
       lc.signal.addEventListener('abort', () => local.abort(), { once: true });
       // Use click rather than pointerdown so touch-scrolling the grid never triggers a wrong pick.
@@ -93,13 +123,27 @@ async function run(root, ctx, copy) {
           const button = event.target.closest('.regain-choice');
           if (!button || found >= count) return;
           if (button.classList.contains('is-found') || button.classList.contains('is-wrong')) return;
+          ctx.telemetry?.noteInputDevice(ctx.inputMode === 'touch' ? 'touch' : 'mouse');
 
           if (targetSet.has(button.textContent)) {
             button.classList.add('is-found');
             ctx.recordMetric?.('regain', { inc_correctPicks: 1 });
             found += 1;
+            totalHits += 1;
             prompt.textContent = `Select the ${count} you memorized: ${found} of ${count}`;
             if (found === count) {
+              const recallMs = Math.max(0, Math.round(performance.now() - recallStart));
+              totalRecallMs += recallMs;
+              const setRec = {
+                set_size: count,
+                pool_size: total,
+                hits: found,
+                false_positives: roundFp,
+                missed_targets: 0,
+                recall_ms: recallMs,
+              };
+              sets.push(setRec);
+              ctx.telemetry?.recordEvent(setRec);
               local.abort();
               resolve(true);
             }
@@ -108,9 +152,23 @@ async function run(root, ctx, copy) {
 
           // A wrong word costs a heart. The round carries on, unless that was your last heart.
           button.classList.add('is-wrong');
+          roundFp += 1;
+          totalFalsePositives += 1;
           ctx.recordMetric?.('regain', { inc_wrongPicks: 1 });
           const left = ctx.damage(1, { defer: true });
           if (left === 0) {
+            const recallMs = Math.max(0, Math.round(performance.now() - recallStart));
+            totalRecallMs += recallMs;
+            const setRec = {
+              set_size: count,
+              pool_size: total,
+              hits: found,
+              false_positives: roundFp,
+              missed_targets: Math.max(0, count - found),
+              recall_ms: recallMs,
+            };
+            sets.push(setRec);
+            ctx.telemetry?.recordEvent(setRec);
             grid.classList.add('is-locked');
             local.abort();
             resolve(false);
@@ -124,11 +182,13 @@ async function run(root, ctx, copy) {
       );
     });
 
+    if (cleared) highestSetCleared = Math.max(highestSetCleared, count);
     ctx.recordMetric?.('regain', {
       inc_rounds: 1,
       inc_cleared: cleared ? 1 : 0,
     });
     if (!cleared) {
+      ctx.telemetry?.endStage(false, buildSummary(0));
       laughter?.stop();
       failWith(root, lc, copy.death, () => ctx.die());
       return;
@@ -136,6 +196,7 @@ async function run(root, ctx, copy) {
     await lc.wait(800);
   }
 
+  ctx.telemetry?.endStage(true, buildSummary(ctx.health));
   // Your eyes begin to clear.
   laughter?.stop();
   arena.remove();

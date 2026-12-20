@@ -1,5 +1,5 @@
 import { maze as mazeCopy } from '../copy.js';
-import { createLifecycle, el, failWith, flinch, readPages, startCountdown } from '../scene-kit.js';
+import { afterPaint, createLifecycle, el, failWith, flinch, readPages, startCountdown } from '../scene-kit.js';
 import { randInt } from '../util.js';
 import { wordOfLength } from '../words.js';
 import { createMazeBackdrop } from '../maze-backdrop.js';
@@ -49,8 +49,12 @@ async function run(root, ctx, copy) {
 
   let answer = 0;
   let solved = 0;
+  let wrongCount = 0;
   let over = false;
+  let wordShownAt = performance.now();
+  const timePerWord = [];
   const seen = new Set();
+  ctx.telemetry?.startStage('maze');
 
   const nextWord = () => {
     let length = answer;
@@ -60,11 +64,24 @@ async function run(root, ctx, copy) {
     seen.add(text);
     word.textContent = text;
     tally.textContent = `${solved} of ${cfg.words}`;
+    afterPaint(lc, () => {
+      wordShownAt = performance.now();
+    });
   };
   nextWord();
 
   const startedAt = performance.now();
   ctx.recordMetric?.('maze', { targetWords: cfg.words, limitMs: cfg.seconds * 1000 });
+
+  const buildSummary = (heartsRemaining) => ({
+    time_per_word_ms: timePerWord,
+    correct_count: solved,
+    wrong_count: wrongCount,
+    target_words: cfg.words,
+    total_time_ms: Math.round(performance.now() - startedAt),
+    limit_ms: cfg.seconds * 1000,
+    hearts_remaining: heartsRemaining,
+  });
 
   // Time is up: every unfinished word costs a heart. With hearts left you walk on, bruised.
   const countdown = startCountdown(lc, cfg.seconds, timer, () => {
@@ -75,6 +92,7 @@ async function run(root, ctx, copy) {
     });
     const missing = cfg.words - solved;
     const left = ctx.damage(missing, { defer: true });
+    ctx.telemetry?.endStage(left > 0, buildSummary(left));
     if (left === 0) {
       failWith(root, lc, copy.death, () => ctx.die());
     } else {
@@ -88,8 +106,18 @@ async function run(root, ctx, copy) {
     const button = event.target.closest('.maze-number');
     if (!button) return;
     if (ctx.inputMode === 'touch') event.preventDefault();
+    ctx.telemetry?.noteInputDevice(ctx.inputMode === 'touch' ? 'touch' : 'mouse');
 
-    if (Number(button.dataset.value) !== answer) {
+    const selected = Number(button.dataset.value);
+    const elapsedMs = Math.max(0, Math.round(performance.now() - wordShownAt));
+    if (selected !== answer) {
+      wrongCount += 1;
+      ctx.telemetry?.recordEvent({
+        word_length: answer,
+        selected_length: selected,
+        elapsed_ms: elapsedMs,
+        correct: false,
+      });
       ctx.recordMetric?.('maze', { inc_wrongClicks: 1 });
       flinch(button);
       flinch(word);
@@ -100,10 +128,18 @@ async function run(root, ctx, copy) {
       return;
     }
 
+    timePerWord.push(elapsedMs);
+    ctx.telemetry?.recordEvent({
+      word_length: answer,
+      selected_length: selected,
+      elapsed_ms: elapsedMs,
+      correct: true,
+    });
     solved += 1;
     if (solved >= cfg.words) {
       over = true;
       countdown.stop();
+      ctx.telemetry?.endStage(true, buildSummary(ctx.health));
       ctx.recordMetric?.('maze', {
         solved,
         elapsedMs: Math.round(performance.now() - startedAt),

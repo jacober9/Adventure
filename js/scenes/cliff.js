@@ -64,19 +64,57 @@ async function run(root, ctx, copy) {
   }
 
   let active = null; // the shot waiting for an answer
+  const targetWindows = [];
+  const reactionTimes = [];
+  let correctDirectionCount = 0;
+  let hitsTaken = 0;
+  let earlyInputs = 0;
+  let totalShots = 0;
+  ctx.telemetry?.startStage('cliff');
+
+  const calcMedian = (list) => {
+    const sorted = [...list].filter((n) => n > 0).sort((a, b) => a - b);
+    if (!sorted.length) return null;
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1 ? Math.round(sorted[mid]) : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+  };
+
+  const buildSummary = () => ({
+    target_windows_ms: targetWindows,
+    reaction_times_ms: reactionTimes,
+    correct_direction_count: correctDirectionCount,
+    hits_taken: hitsTaken,
+    total_shots: totalShots,
+    early_inputs: earlyInputs,
+    median_reaction_ms: calcMedian(reactionTimes),
+    hearts_remaining: ctx.health,
+  });
 
   lc.on(window, 'keydown', (event) => {
     if (event.repeat) return;
     const key = event.key === ' ' ? ' ' : event.key.toLowerCase();
     if (!['w', 'a', 'd', ' '].includes(key)) return;
     if (key === ' ') event.preventDefault();
-    active?.press(key, performance.now());
+    ctx.telemetry?.noteInputDevice('keyboard');
+    if (!active) {
+      earlyInputs += 1;
+      ctx.telemetry?.recordEvent({ early_input: true, input_key: key });
+      return;
+    }
+    active.press(key, performance.now());
   });
 
   if (ctx.inputMode === 'touch') {
     mountJoystick(arena, lc, (direction) => {
       const key = KEY_FROM_FLICK[direction];
-      if (key) active?.press(key, performance.now());
+      ctx.telemetry?.noteInputDevice('touch');
+      if (!key) return;
+      if (!active) {
+        earlyInputs += 1;
+        ctx.telemetry?.recordEvent({ early_input: true, input_key: key });
+        return;
+      }
+      active.press(key, performance.now());
     });
   }
 
@@ -102,11 +140,27 @@ async function run(root, ctx, copy) {
         box.classList.add('is-lit');
         muzzleFlash();
         startedAt = performance.now();
+        targetWindows.push(windowMs);
+        totalShots += 1;
         active = {
           press: (key, now) => {
             const elapsed = now - startedAt;
             const effectiveWindow = windowMs + (ctx.focusBonusMs || 0);
             const outcome = key === KEY_FOR[direction] && elapsed <= effectiveWindow ? 'dodged' : 'missed';
+            if (outcome === 'dodged') {
+              correctDirectionCount += 1;
+              reactionTimes.push(Math.round(elapsed));
+            } else {
+              hitsTaken += 1;
+            }
+            ctx.telemetry?.recordEvent({
+              target_window_ms: windowMs,
+              direction,
+              input_key: key,
+              reaction_ms: Math.round(elapsed),
+              hit: outcome === 'dodged',
+              early_input: false,
+            });
             ctx.recordMetric?.('cliff', {
               inc_attempts: 1,
               inc_dodged: outcome === 'dodged' ? 1 : 0,
@@ -117,6 +171,14 @@ async function run(root, ctx, copy) {
           },
         };
         alarm = lc.timeout(() => {
+          hitsTaken += 1;
+          ctx.telemetry?.recordEvent({
+            target_window_ms: windowMs,
+            direction,
+            reaction_ms: null,
+            hit: false,
+            early_input: false,
+          });
           ctx.recordMetric?.('cliff', { inc_attempts: 1, windowMs });
           settle('missed');
         }, windowMs + (ctx.focusBonusMs || 0));
@@ -134,12 +196,14 @@ async function run(root, ctx, copy) {
       root.classList.add('is-struck');
       const left = ctx.damage(1, { defer: true });
       if (left === 0) {
+        ctx.telemetry?.endStage(false, buildSummary());
         failWith(root, lc, copy.death, () => ctx.die());
         return;
       }
     }
   }
 
+  ctx.telemetry?.endStage(true, buildSummary());
   await lc.wait(700);
   ctx.clear();
 }

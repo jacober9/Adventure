@@ -28,11 +28,11 @@ async function request(path, { method = 'GET', body } = {}) {
   return data;
 }
 
-/** Create an adventurer after the first clear. Sets the session cookie. */
-export function signup({ name, passcode, xp, metrics }) {
+/** Create an adventurer after the first clear. Sets the session cookie and claims guest attempts. */
+export function signup({ name, passcode, xp, metrics, attempts }) {
   return request('/api/adventurers', {
     method: 'POST',
-    body: { name, passcode, xp, metrics },
+    body: { name, passcode, xp, metrics, attempts },
   });
 }
 
@@ -148,4 +148,31 @@ export function consumePotion(itemId) {
     method: 'POST',
     body: { itemId },
   });
+}
+
+/** Submit a single completed run attempt (idempotent via client_attempt_id). */
+export function submitAttempt(attempt) {
+  return request('/api/attempts', {
+    method: 'POST',
+    body: { attempt },
+  });
+}
+
+/** Bulk-claim guest attempts stored in localStorage prior to signup/login. */
+export function claimAttempts(attempts) {
+  return request('/api/attempts/claim', {
+    method: 'POST',
+    body: { attempts },
+  });
+}
+
+/** Full Identify Orb cognitive profile: 18 stats, meta stats, Combat Readiness, deathsByStage. */
+export function getStatProfile() {
+  return request('/api/stats/profile');
+}
+
+/** Time-series history & stage breakdowns for a selected stat key. */
+export function getStatHistory(statKey, limit = 20) {
+  const qs = new URLSearchParams({ statKey, limit: String(limit) });
+  return request(`/api/stats/history?${qs.toString()}`);
 }

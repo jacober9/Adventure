@@ -1,5 +1,5 @@
 import { apparitions as apparitionsCopy } from '../copy.js';
-import { createLifecycle, el, failWith, readPages, showLine } from '../scene-kit.js';
+import { afterPaint, createLifecycle, el, failWith, readPages, showLine } from '../scene-kit.js';
 import { shuffle } from '../util.js';
 import { createFogFigures } from '../fog-figures.js';
 import { startCaveWhispers } from '../audio.js';
@@ -43,9 +43,24 @@ async function run(root, ctx, copy) {
 
   const used = new Set();
   const rounds = cfg.words.length;
+  const roundAccuracies = [];
+  let totalMistakes = 0;
+  let totalWordsRecalled = 0;
+  let totalMemorizeMs = 0;
+  let totalRecallMs = 0;
+  ctx.telemetry?.startStage('apparitions');
+
+  const buildSummary = (heartsRemaining) => ({
+    round_accuracies: roundAccuracies,
+    total_mistakes: totalMistakes,
+    total_words_recalled: totalWordsRecalled,
+    memorize_time_ms: totalMemorizeMs,
+    recall_time_ms: totalRecallMs,
+    hearts_remaining: heartsRemaining,
+  });
 
   /** One attempt at a round: show the words, hide them, let the player click them back in order. */
-  async function attempt(wordCount) {
+  async function attempt(wordCount, roundNum) {
     const showMs = cfg.showMsPerWord * wordCount;
     const words = pickWords(wordCount, { maxLength: 8, exclude: used });
     words.forEach((word) => used.add(word));
@@ -65,6 +80,7 @@ async function run(root, ctx, copy) {
     hold.classList.remove('is-running');
     void hold.getBoundingClientRect();
     hold.classList.add('is-running');
+    totalMemorizeMs += showMs;
     await lc.wait(showMs);
 
     // 2. They vanish.
@@ -87,6 +103,11 @@ async function run(root, ctx, copy) {
     );
     column.className = `ghost-column is-returning${dense}`;
 
+    let recallStart = performance.now();
+    afterPaint(lc, () => {
+      recallStart = performance.now();
+    });
+
     return new Promise((resolve) => {
       const local = new AbortController(); // this attempt's clicks only
       lc.signal.addEventListener('abort', () => local.abort(), { once: true });
@@ -98,17 +119,41 @@ async function run(root, ctx, copy) {
         (event) => {
           const button = event.target.closest('.ghost-choice');
           if (!button || button.classList.contains('is-found') || next >= words.length) return;
+          ctx.telemetry?.noteInputDevice(ctx.inputMode === 'touch' ? 'touch' : 'mouse');
+          const elapsedMs = Math.max(0, Math.round(performance.now() - recallStart));
 
           if (button.textContent === words[next]) {
             button.classList.add('is-found');
+            ctx.telemetry?.recordEvent({
+              round: roundNum,
+              expected_pos: next,
+              clicked_word: button.textContent,
+              elapsed_ms: elapsedMs,
+              correct: true,
+              memorize_duration_ms: showMs,
+            });
             ctx.recordMetric?.('apparitions', { inc_correctPicks: 1 });
             next += 1;
+            totalWordsRecalled += 1;
             if (next === words.length) {
+              totalRecallMs += elapsedMs;
+              roundAccuracies.push(1);
               local.abort();
               resolve(true);
             }
           } else {
             button.classList.add('is-wrong');
+            totalMistakes += 1;
+            totalRecallMs += elapsedMs;
+            roundAccuracies.push(next / Math.max(1, words.length));
+            ctx.telemetry?.recordEvent({
+              round: roundNum,
+              expected_pos: next,
+              clicked_word: button.textContent,
+              elapsed_ms: elapsedMs,
+              correct: false,
+              memorize_duration_ms: showMs,
+            });
             ctx.recordMetric?.('apparitions', { inc_wrongPicks: 1 });
             column.classList.add('is-locked');
             local.abort();
@@ -127,7 +172,7 @@ async function run(root, ctx, copy) {
   for (let round = 1; round <= rounds; round += 1) {
     roundLabel.textContent = `${round} of ${rounds}`;
 
-    const cleared = await attempt(cfg.words[round - 1]);
+    const cleared = await attempt(cfg.words[round - 1], round);
     ctx.recordMetric?.('apparitions', {
       inc_rounds: 1,
       inc_cleared: cleared ? 1 : 0,
@@ -142,6 +187,7 @@ async function run(root, ctx, copy) {
     // A wrong word means you brushed an apparition: it costs a heart, and you push on.
     const left = ctx.damage(1, { defer: true });
     if (left === 0) {
+      ctx.telemetry?.endStage(false, buildSummary(0));
       failWith(root, lc, copy.death, () => ctx.die());
       return;
     }
@@ -153,6 +199,7 @@ async function run(root, ctx, copy) {
     await lc.wait(400);
   }
 
+  ctx.telemetry?.endStage(true, buildSummary(ctx.health));
   ctx.clear(passed / rounds);
 }
 

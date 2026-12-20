@@ -15,6 +15,7 @@ import { openRegisterPanel } from '../guild/panel-register.js';
 import { openShopPanel } from '../guild/panel-shop.js';
 import { createPanorama } from '../guild/panorama.js';
 import { createLifecycle, el } from '../scene-kit.js';
+import { flushPendingAttempts } from '../telemetry/attempt-store.js';
 
 export const kind = 'hub';
 export const hud = true;
@@ -134,10 +135,22 @@ export function mount(root, ctx) {
     );
   }
 
+  function openQuestsModal(highlightStatKey = null) {
+    ensureGuild().then((g) => {
+      if (!g || lc.disposed) return;
+      trackModal((onClose) => openQuestsPanel(root, lc, { guild: g, highlightStatKey, onClose }));
+    });
+  }
+
   function openOrbModal({ fromOnboarding = false } = {}) {
     trackModal((onClose) =>
       openOrbPanel(root, lc, {
         guild: getGuildState() || guild,
+        onOpenQuestBoard: (statKey) => {
+          activeModal = null;
+          panorama?.setPaused(false);
+          openQuestsModal(statKey);
+        },
         onManageAccount: () => {
           activeModal = null;
           panorama?.setPaused(false);
@@ -339,8 +352,17 @@ export function mount(root, ctx) {
     guild = await ensureGuild();
     if (lc.disposed) return;
 
+    flushPendingAttempts().catch(() => {});
+
     if (guild && !guild.adventurer?.guildIntroDone) {
       startOrbStep();
+      return;
+    }
+
+    if (import.meta.env.DEV) {
+      const panel = new URLSearchParams(location.search).get('panel');
+      if (panel === 'orb') openOrbModal();
+      else if (panel === 'quests') openQuestsModal();
     }
   })();
 }

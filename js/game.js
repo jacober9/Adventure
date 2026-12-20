@@ -23,6 +23,13 @@ import {
 import { resolveRunConfig } from './modifiers.js';
 import { createScene, setStage, smokeTransition } from './shell.js';
 import {
+  finalizeOrphanedCheckpoint,
+  flushPendingAttempts,
+  getGuestSessionId,
+  recordCompletedAttempt,
+} from './telemetry/attempt-store.js';
+import { RunRecorder, clearCheckpoint, readCheckpoint } from './telemetry/run-recorder.js';
+import {
   bindIdentityMenu,
   setExamMode,
   setHearts,
@@ -93,6 +100,68 @@ let recoveryIntent = null;
 
 /** Active scene focus potion callback (e.g. extend countdown on gather/maze). */
 let focusListeners = [];
+
+/** Active RunRecorder capturing immutable per-stage telemetry across the current run. */
+let activeRecorder = null;
+
+function ensureRecorder() {
+  if (activeRecorder && !activeRecorder.sealed) return activeRecorder;
+  activeRecorder = new RunRecorder({
+    questId: state.questId,
+    difficulty: state.difficultyName,
+    gearUsed: state.guild?.adventurer?.equipped ?? {},
+    isRankExam: state.isRankExam,
+    guestSessionId: state.name === 'You' ? getGuestSessionId() : null,
+    inputMode: state.inputMode,
+  });
+  return activeRecorder;
+}
+
+function resetRecorder() {
+  activeRecorder?.dispose();
+  activeRecorder = new RunRecorder({
+    questId: state.questId,
+    difficulty: state.difficultyName,
+    gearUsed: state.guild?.adventurer?.equipped ?? {},
+    isRankExam: state.isRankExam,
+    guestSessionId: state.name === 'You' ? getGuestSessionId() : null,
+    inputMode: state.inputMode,
+  });
+  return activeRecorder;
+}
+
+function makeTelemetryContext(token) {
+  const live = (fn) => (...args) => (token === generation ? fn(...args) : undefined);
+  return {
+    startStage: live((stageKey, primaryStat, secondaryStat) => {
+      ensureRecorder().startStage(stageKey, primaryStat, secondaryStat);
+    }),
+    recordEvent: live((payload) => {
+      activeRecorder?.recordEvent(payload);
+    }),
+    endStage: live((passed, summary) => {
+      activeRecorder?.endStage(passed, summary);
+    }),
+    isStageActive: () => Boolean(activeRecorder?.isStageActive()),
+    noteInputDevice: live((device) => {
+      activeRecorder?.noteInputDevice(device);
+    }),
+  };
+}
+
+async function sealAndRecordRun(outcome, failedStageKey = null) {
+  if (!activeRecorder) return null;
+  if (!activeRecorder.hasEngagedStages() && !activeRecorder.isStageActive()) {
+    activeRecorder.dispose();
+    activeRecorder = null;
+    clearCheckpoint();
+    return null;
+  }
+  const sealed = activeRecorder.endRun(outcome, failedStageKey);
+  activeRecorder = null;
+  await recordCompletedAttempt(sealed, { isAuthenticated: state.name !== 'You' });
+  return sealed;
+}
 
 export function takeRecoveryIntent() {
   const intent = recoveryIntent;
@@ -251,6 +320,7 @@ function clearLocalAdventurer() {
 
 /** Leave the signed-in adventurer and return to the landing. */
 export async function abandonAdventurer() {
+  await sealAndRecordRun('abandoned', null);
   try {
     await logoutApi();
   } catch {
@@ -265,6 +335,7 @@ bindIdentityMenu({
   onIdentify: () => go('ledger'),
   onAbandon: () => abandonAdventurer(),
   onGuild: () => {
+    sealAndRecordRun('abandoned', null);
     state.isRankExam = false;
     state.targetRank = null;
     state.shieldCharges = 0;
@@ -365,6 +436,7 @@ function makeContext(id, token, ready) {
       recordStageMetric(state.runMetrics, stage, patch);
       save();
     }),
+    telemetry: makeTelemetryContext(token),
     onFocusPotion: live((fn) => {
       if (typeof fn === 'function') focusListeners.push(fn);
     }),
@@ -403,6 +475,9 @@ async function finishOrAdvance(id) {
 
   // Final stage of the current quest / rank exam.
   const isWitchRun = state.questId === 'witch' && !state.isRankExam;
+
+  // Seal & record the completed run attempt (guest -> witch_attempts, authed -> POST /api/attempts).
+  await sealAndRecordRun('passed', null);
 
   if (state.name === 'You') {
     state.pendingSignup = true;
@@ -512,6 +587,10 @@ function damage(amount, { defer = false } = {}) {
 
 /** Death: anonymous players return to the cliff; registered adventurers return to the Guild Hall. */
 function die() {
+  if (activeRecorder?.isStageActive()) {
+    activeRecorder.endStage(false, { hearts_remaining: 0, died: true });
+  }
+  sealAndRecordRun('died', state.sceneId);
   state.shieldCharges = 0;
   state.stageFocusBonusMs = 0;
   state.runXp = 0;
@@ -540,6 +619,7 @@ async function enter(id) {
   const kind = module.kind ?? 'story';
   const scene = createScene(kind, id);
 
+  if (kind === 'challenge') ensureRecorder();
   state.stageFocusBonusMs = 0;
   let release;
   const ready = new Promise((resolve) => {
@@ -581,6 +661,7 @@ export function startRun(difficultyName = 'normal', sceneId = DEATH_SCENE) {
   state.runMetrics = createEmptyMetrics();
   state.health = maxHealth();
   state.runXp = 0;
+  resetRecorder();
   return go(sceneId);
 }
 
@@ -610,6 +691,7 @@ export function startQuest({ questId, difficultyName = 'normal', isRankExam = fa
   state.health = maxHealth();
   state.runXp = 0;
   state.lastRunResult = null;
+  resetRecorder();
   return go(state.questScenes[0]);
 }
 
@@ -734,6 +816,19 @@ export async function boot() {
       id = 'guild';
       state.pendingSignup = false;
     }
+  }
+
+  // Resume checkpoint if mid-run, otherwise finalize any orphaned mid-run checkpoint.
+  const isChallengeResume =
+    Boolean(saved) && ['cliff', 'fall', 'gather', 'apparitions', 'maze', 'regain', 'strike'].includes(id);
+  if (isChallengeResume) {
+    const ckpt = readCheckpoint();
+    if (ckpt) activeRecorder = RunRecorder.fromCheckpoint(ckpt);
+  } else {
+    finalizeOrphanedCheckpoint({ isAuthenticated: state.name !== 'You' }).catch(() => {});
+  }
+  if (state.name !== 'You') {
+    flushPendingAttempts().catch(() => {});
   }
 
   generation += 1;

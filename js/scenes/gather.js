@@ -1,5 +1,5 @@
 import { gather as gatherCopy } from '../copy.js';
-import { createLifecycle, el, failWith, flinch, readPages, startCountdown } from '../scene-kit.js';
+import { afterPaint, createLifecycle, el, failWith, flinch, readPages, startCountdown } from '../scene-kit.js';
 import { rand, shuffle } from '../util.js';
 import { createMiasmaBackdrop } from '../miasma-backdrop.js';
 
@@ -70,7 +70,11 @@ async function run(root, ctx, copy) {
 
   let wanted = 0;
   let found = 0;
+  let wrongClicks = 0;
   let over = false;
+  let targetShownAt = performance.now();
+  const timeToEachTarget = [];
+  ctx.telemetry?.startStage('gather');
 
   const isTouch = ctx.inputMode === 'touch';
 
@@ -88,6 +92,9 @@ async function run(root, ctx, copy) {
     wanted = next;
     target.textContent = String(wanted);
     tally.textContent = `${found} of ${cfg.count}`;
+    afterPaint(lc, () => {
+      targetShownAt = performance.now();
+    });
   };
 
   reshuffle();
@@ -95,6 +102,16 @@ async function run(root, ctx, copy) {
 
   const startedAt = performance.now();
   ctx.recordMetric?.('gather', { targetCount: cfg.count, limitMs: cfg.seconds * 1000 });
+
+  const buildSummary = (heartsRemaining) => ({
+    time_to_each_target_ms: timeToEachTarget,
+    total_time_ms: Math.round(performance.now() - startedAt),
+    limit_ms: cfg.seconds * 1000,
+    target_count: cfg.count,
+    completed_count: found,
+    wrong_clicks: wrongClicks,
+    hearts_remaining: heartsRemaining,
+  });
 
   // Time is up: every number short costs a heart. With hearts left you walk on, bruised.
   const countdown = startCountdown(lc, cfg.seconds, timer, () => {
@@ -105,6 +122,7 @@ async function run(root, ctx, copy) {
     });
     const missing = cfg.count - found;
     const left = ctx.damage(missing, { defer: true });
+    ctx.telemetry?.endStage(left > 0, buildSummary(left));
     if (left === 0) {
       failWith(root, lc, copy.death, () => ctx.die());
     } else {
@@ -118,17 +136,35 @@ async function run(root, ctx, copy) {
     const button = event.target.closest('.gather-number');
     if (!button) return;
     if (isTouch) event.preventDefault();
+    ctx.telemetry?.noteInputDevice(isTouch ? 'touch' : 'mouse');
 
-    if (Number(button.dataset.value) !== wanted) {
+    const clickedNum = Number(button.dataset.value);
+    const elapsedMs = Math.max(0, Math.round(performance.now() - targetShownAt));
+    if (clickedNum !== wanted) {
+      wrongClicks += 1;
+      ctx.telemetry?.recordEvent({
+        target_number: wanted,
+        clicked_number: clickedNum,
+        elapsed_ms: elapsedMs,
+        correct: false,
+      });
       ctx.recordMetric?.('gather', { inc_wrongClicks: 1 });
       flinch(button); // a wrong click does not count
       return;
     }
 
+    timeToEachTarget.push(elapsedMs);
+    ctx.telemetry?.recordEvent({
+      target_number: wanted,
+      clicked_number: clickedNum,
+      elapsed_ms: elapsedMs,
+      correct: true,
+    });
     found += 1;
     if (found >= cfg.count) {
       over = true;
       countdown.stop();
+      ctx.telemetry?.endStage(true, buildSummary(ctx.health));
       ctx.recordMetric?.('gather', {
         found,
         elapsedMs: Math.round(performance.now() - startedAt),

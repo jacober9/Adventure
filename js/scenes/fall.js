@@ -53,11 +53,16 @@ async function run(root, ctx, copy) {
   paintSpeed();
 
   let active = null; // the branch currently counting down
+  const branchDeltas = [];
+  let branchesHit = 0;
+  let missedBranches = 0;
+  ctx.telemetry?.startStage('fall');
 
   lc.on(window, 'keydown', (event) => {
     if (event.code !== 'Space') return;
     event.preventDefault();
     if (event.repeat) return;
+    ctx.telemetry?.noteInputDevice('keyboard');
     active?.press(performance.now());
   });
 
@@ -70,6 +75,7 @@ async function run(root, ctx, copy) {
     lc.on(grab, 'pointerdown', (event) => {
       if (!event.isPrimary || event.button !== 0) return;
       event.preventDefault();
+      ctx.telemetry?.noteInputDevice('touch');
       grab.classList.add('is-pressed');
       active?.press(performance.now());
     });
@@ -129,14 +135,26 @@ async function run(root, ctx, copy) {
   await lc.wait(900);
 
   for (let index = 0; index < cfg.branches; index += 1) {
+    const velocityBefore = velocity;
     const { change, label, missed } = await branch();
+    const deltaVal = missed ? 100 : Math.max(0, Math.round(Number(countdown.textContent) || 0));
+    branchDeltas.push(deltaVal);
+    if (missed) missedBranches += 1;
+    else branchesHit += 1;
     ctx.recordMetric?.('fall', {
       inc_branches: 1,
       inc_caught: missed ? 0 : 1,
-      error: missed ? undefined : Math.max(0, Math.round(Number(countdown.textContent) || 0)),
+      error: missed ? undefined : deltaVal,
       safeSpeed: cfg.safeSpeed,
     });
     velocity = Math.max(0, velocity + change);
+    ctx.telemetry?.recordEvent({
+      countdown_at_press: missed ? 0 : deltaVal,
+      delta_from_zero: deltaVal,
+      velocity_before: Math.round(velocityBefore),
+      velocity_after: Math.round(velocity),
+      missed,
+    });
     paintSpeed();
     pipEls[index].classList.add(missed ? 'is-missed' : 'is-held');
     delta.textContent = label;
@@ -154,12 +172,22 @@ async function run(root, ctx, copy) {
   if (landing > cfg.severeSpeed) cost = 2;
   else if (landing > cfg.safeSpeed) cost = 1;
 
+  const summary = {
+    branch_deltas_from_zero: branchDeltas,
+    branches_hit: branchesHit,
+    missed_branches: missedBranches,
+    final_velocity_fps: landing,
+    safe_speed_fps: cfg.safeSpeed,
+  };
+
   if (cost === 0) {
+    ctx.telemetry?.endStage(true, { ...summary, hearts_remaining: ctx.health });
     failWith(root, lc, copy.survived(landing), () => ctx.clear(), 2000, 'note-line');
     return;
   }
 
   const left = ctx.damage(cost, { defer: true });
+  ctx.telemetry?.endStage(left > 0, { ...summary, hearts_remaining: left });
   if (left === 0) {
     failWith(root, lc, copy.death(landing), () => ctx.die());
   } else {

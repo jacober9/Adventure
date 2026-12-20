@@ -9,6 +9,8 @@ import {
 } from '../../shared/catalog.js';
 import { ADVENTURE_CATALOG } from './adventures.js';
 import { db, buildGuildState, publicAdventurer } from './db.js';
+import { STAT_BY_KEY } from '../../shared/stat-catalog.js';
+import { getStatHistory, getStatProfile, ingestAttempts } from './stats-engine.js';
 import {
   COOKIE_NAME,
   DEAD_LINE,
@@ -230,6 +232,13 @@ async function createAdventurer(req) {
 
   const passcodeHash = await hashPasscode(passCheck.passcode);
   const adventurer = createAdventurerTx(nameCheck.name, passcodeHash, xp, body.metrics);
+  if (Array.isArray(body.attempts) && body.attempts.length > 0) {
+    try {
+      ingestAttempts(adventurer.id, body.attempts);
+    } catch (err) {
+      console.error('Failed to claim guest attempts on signup:', err);
+    }
+  }
   const session = createSession(adventurer.id);
   return withSession(adventurer, session.token, session.expiresAt);
 }
@@ -281,6 +290,63 @@ function completeGuildIntro(req) {
   db.prepare(`UPDATE adventurers SET guild_intro_done = 1 WHERE id = ?`).run(adventurer.id);
   const updated = db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(adventurer.id);
   return { status: 200, body: publicAdventurer(updated) };
+}
+
+async function submitAttemptRoute(req) {
+  const adventurer = adventurerFromSession(sessionToken(req));
+  if (!adventurer) return { status: 401, body: { error: 'No session.' } };
+  const body = await readJson(req);
+  const attempt = body?.attempt && typeof body.attempt === 'object' ? body.attempt : body;
+  if (!attempt || typeof attempt !== 'object') {
+    return { status: 400, body: { error: 'Missing attempt payload.' } };
+  }
+  const result = ingestAttempts(adventurer.id, [attempt]);
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      attemptId: result.attemptIds[0] ?? null,
+      insertedCount: result.insertedCount,
+      profile: getStatProfile(adventurer.id),
+    },
+  };
+}
+
+async function claimAttemptsRoute(req) {
+  const adventurer = adventurerFromSession(sessionToken(req));
+  if (!adventurer) return { status: 401, body: { error: 'No session.' } };
+  const body = await readJson(req);
+  const list = Array.isArray(body?.attempts) ? body.attempts : [];
+  if (list.length > 50) {
+    return { status: 400, body: { error: 'Too many attempts in one batch.' } };
+  }
+  const result = ingestAttempts(adventurer.id, list);
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      claimed: result.insertedCount,
+      profile: getStatProfile(adventurer.id),
+    },
+  };
+}
+
+function statsProfileRoute(req) {
+  const adventurer = adventurerFromSession(sessionToken(req));
+  if (!adventurer) return { status: 401, body: { error: 'No session.' } };
+  return { status: 200, body: getStatProfile(adventurer.id) };
+}
+
+function statsHistoryRoute(req) {
+  const adventurer = adventurerFromSession(sessionToken(req));
+  if (!adventurer) return { status: 401, body: { error: 'No session.' } };
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const statKey = url.searchParams.get('statKey') || '';
+  const limit = url.searchParams.get('limit') || '20';
+  if (!STAT_BY_KEY[statKey]) {
+    return { status: 400, body: { error: 'Unknown statKey.' } };
+  }
+  return { status: 200, body: getStatHistory(adventurer.id, statKey, limit) };
 }
 
 const completeExamTx = db.transaction((adventurerId, targetRank, exam, metrics) => {
@@ -708,6 +774,22 @@ export async function handleApi(req, res, pathname) {
     }
     if (req.method === 'POST' && pathname === '/api/guild/intro-complete') {
       const result = completeGuildIntro(req);
+      return sendJson(res, result.status, result.body);
+    }
+    if (req.method === 'POST' && pathname === '/api/attempts') {
+      const result = await submitAttemptRoute(req);
+      return sendJson(res, result.status, result.body);
+    }
+    if (req.method === 'POST' && pathname === '/api/attempts/claim') {
+      const result = await claimAttemptsRoute(req);
+      return sendJson(res, result.status, result.body);
+    }
+    if (req.method === 'GET' && pathname === '/api/stats/profile') {
+      const result = statsProfileRoute(req);
+      return sendJson(res, result.status, result.body);
+    }
+    if (req.method === 'GET' && pathname === '/api/stats/history') {
+      const result = statsHistoryRoute(req);
       return sendJson(res, result.status, result.body);
     }
     if (req.method === 'POST' && pathname === '/api/runs/complete') {

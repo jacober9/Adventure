@@ -43,21 +43,61 @@ async function run(root, ctx, copy) {
   let phase = 'idle';
   let litAt = 0;
   let windowMs = 0;
+  let attackIndex = 0;
   let alarm = null;
   let settle = null;
   let over = false;
+  const strikeTimes = [];
+  const windowMsList = [...cfg.windows];
+  let hits = 0;
+  let missedFlashes = 0;
+  let earlyClicks = 0;
+  ctx.telemetry?.startStage('strike');
+
+  const buildSummary = (cleared, heartsRemaining) => ({
+    window_ms_list: windowMsList,
+    strike_times_ms: strikeTimes,
+    hits,
+    missed_flashes: missedFlashes,
+    early_clicks: earlyClicks,
+    total_attacks: windowMsList.length,
+    cleared,
+    hearts_remaining: heartsRemaining,
+  });
 
   lc.on(window, 'pointerdown', (event) => {
     if (over || !event.isPrimary || event.button !== 0 || !settle) return;
     if (event.target?.closest?.('#hud, .dev-skip')) return;
     if (ctx.inputMode === 'touch') event.preventDefault();
+    ctx.telemetry?.noteInputDevice(ctx.inputMode === 'touch' ? 'touch' : 'mouse');
     if (phase === 'waiting') {
+      earlyClicks += 1;
+      ctx.telemetry?.recordEvent({
+        attack_index: attackIndex,
+        window_ms: windowMs,
+        reaction_ms: null,
+        hit: false,
+        early_click: true,
+      });
       ctx.recordMetric?.('strike', { inc_attempts: 1 });
       settle('early');
     } else if (phase === 'lit') {
       const elapsed = performance.now() - litAt;
       const effectiveWindow = windowMs + (ctx.focusBonusMs || 0);
       const late = elapsed > effectiveWindow;
+      if (late) {
+        missedFlashes += 1;
+      } else {
+        hits += 1;
+        strikeTimes.push(Math.round(elapsed));
+      }
+      ctx.telemetry?.recordEvent({
+        attack_index: attackIndex,
+        window_ms: windowMs,
+        reaction_ms: Math.round(elapsed),
+        hit: !late,
+        early_click: false,
+      });
       ctx.recordMetric?.('strike', {
         inc_attempts: 1,
         inc_hits: late ? 0 : 1,
@@ -71,6 +111,7 @@ async function run(root, ctx, copy) {
   await lc.wait(1000);
 
   for (let attack = 0; attack < cfg.windows.length; attack += 1) {
+    attackIndex = attack;
     phase = 'waiting';
     await lc.wait(randInt(1300, 2800));
     if (over) return;
@@ -92,6 +133,14 @@ async function run(root, ctx, copy) {
         phase = 'lit';
         flash.classList.add('is-on');
         alarm = lc.timeout(() => {
+          missedFlashes += 1;
+          ctx.telemetry?.recordEvent({
+            attack_index: attackIndex,
+            window_ms: windowMs,
+            reaction_ms: null,
+            hit: false,
+            early_click: false,
+          });
           ctx.recordMetric?.('strike', { inc_attempts: 1, windowMs });
           settle?.('missed');
         }, windowMs + (ctx.focusBonusMs || 0));
@@ -111,6 +160,7 @@ async function run(root, ctx, copy) {
     const left = ctx.damage(1, { defer: true });
     if (left === 0) {
       over = true;
+      ctx.telemetry?.endStage(false, buildSummary(false, 0));
       failWith(root, lc, copy.death, () => ctx.die());
       return;
     }
@@ -118,6 +168,7 @@ async function run(root, ctx, copy) {
     await lc.wait(500);
   }
 
+  ctx.telemetry?.endStage(true, buildSummary(true, ctx.health));
   // The witch falls.
   await lc.wait(500);
   arena.remove();

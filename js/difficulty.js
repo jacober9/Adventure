@@ -6,11 +6,21 @@
 // keyboard and replaces only the challenge entries listed under `touch`.
 
 // [words to memorize, words to choose from]
+// Five rounds. The choice pool grows by one word each round.
 const REGAIN_PAIRS = [
+  [4, 9],
   [4, 10],
+  [5, 11],
   [5, 12],
+  [6, 13],
+];
+
+const HARD_REGAIN_PAIRS = [
+  [5, 11],
+  [5, 12],
+  [6, 13],
   [6, 14],
-  [7, 16],
+  [7, 15],
 ];
 
 // Five flashes, in milliseconds: 0.34, 0.31, 0.28, 0.25, 0.235.
@@ -51,7 +61,7 @@ const HARD_KEYBOARD = {
   gather: { count: 10, seconds: 45 },
   apparitions: { words: [9, 10, 11, 12], showMsPerWord: 700 },
   maze: { words: 16, seconds: 45 },
-  regain: { pairs: REGAIN_PAIRS, showMsPerWord: 1000 },
+  regain: { pairs: HARD_REGAIN_PAIRS, showMsPerWord: 1000 },
   strike: { windows: STRIKE_WINDOWS },
 };
 

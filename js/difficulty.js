@@ -6,13 +6,12 @@
 // keyboard and replaces only the challenge entries listed under `touch`.
 
 // [words to memorize, words to choose from]
-// Five rounds. The choice pool grows by one word each round.
+// Normal: four rounds. Two sets of 4, then two sets of 5. The choice pool grows by one each round.
 const REGAIN_PAIRS = [
   [4, 9],
   [4, 10],
   [5, 11],
   [5, 12],
-  [6, 13],
 ];
 
 const HARD_REGAIN_PAIRS = [

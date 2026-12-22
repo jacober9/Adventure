@@ -13,8 +13,7 @@
     {
       "binding": "DB",
       "database_name": "witch-adventure",
-      // Replaced by `npm run d1:setup` after `npx wrangler login`.
-      "database_id": "00000000-0000-4000-8000-000000000001"
+      "database_id": "419fcfab-04cc-4c03-818a-a3831adf9ba4"
     }
   ],
   // Required for `wrangler preview` (branch / PR previews). Can stay empty.

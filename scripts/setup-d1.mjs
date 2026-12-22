@@ -51,16 +51,14 @@ function listDatabases() {
 }
 
 function createDatabase() {
-  const out = run(`npx wrangler d1 create ${DB_NAME} --json`, { allowFail: true });
+  const out = run(`npx wrangler d1 create ${DB_NAME}`, { allowFail: true });
   if (/already exists/i.test(out)) return null;
-  try {
-    return parseJson(out);
-  } catch {
-    // Older Wrangler prints a table instead of JSON.
-    const match = out.match(/database_id\s*[:=]\s*([0-9a-f-]{36})/i) || out.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
-    if (!match) throw new Error(`Could not read database id from:\n${out}`);
-    return { uuid: match[1], database_id: match[1] };
-  }
+  const match =
+    out.match(/"database_id":\s*"([0-9a-f-]{36})"/i) ||
+    out.match(/database_id\s*[:=]\s*([0-9a-f-]{36})/i) ||
+    out.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+  if (!match) throw new Error(`Could not read database id from:\n${out}`);
+  return { uuid: match[1], database_id: match[1] };
 }
 
 function databaseId(entry) {

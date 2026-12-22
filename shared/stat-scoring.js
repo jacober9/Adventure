@@ -267,9 +267,9 @@ export function computeStageScore(stageKey, rawMetrics = {}, difficulty = 'norma
       const killed = clamp(Number(m.slimes_killed) || 0, 0, totalSlimes);
       const killProgress = clamp01(killed / totalSlimes);
 
-      const greenWindowMs = Math.max(120, Number(m.green_window_ms) || (isMobile ? 535 : 600));
-      const intactMs = Math.max(60, Number(m.intact_threshold_ms) || (isMobile ? 335 : 400));
-      const dodgeCleanMs = Math.max(80, Number(m.dodge_clean_ms) || 400);
+      const greenWindowMs = Math.max(120, Number(m.green_window_ms) || (isMobile ? 670 : 600));
+      const intactMs = Math.max(60, Number(m.intact_threshold_ms) || (isMobile ? 420 : 400));
+      const dodgeCleanMs = Math.max(80, Number(m.dodge_clean_ms) || 450);
       const paceTargetMs = isMobile ? 13500 : 16000;
       const paceMaxMs = isMobile ? 41000 : 46000;
 

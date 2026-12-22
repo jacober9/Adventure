@@ -9,11 +9,9 @@ applyInputClass(inputMode);
 
 boot();
 
-// Dev-only handle for poking the game from the console.
+// Dev-only handle and stage skip buttons.
 // Also: /?scene=gather&difficulty=hard jumps straight to a scene.
 if (import.meta.env.DEV) {
   window.__game = { go, startRun, getState, SCENE_ORDER };
+  import('./dev/skip-button.js').then((module) => module.addSkipButton());
 }
-
-// Stage skip buttons for testing, including Cloudflare production builds.
-import('./dev/skip-button.js').then((module) => module.addSkipButton());

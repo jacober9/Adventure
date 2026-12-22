@@ -183,9 +183,8 @@ export function strike(config, mode = 'keyboard') {
       `The screen will flash red ${flashes} times. You must ${action} within ${times}.`,
       `${miss} too soon, or too late, and she stabs you. Each miss costs a heart.`,
     ],
-    death: 'The witch’s blade finds you. Your strength is gone.',
-    hurt: 'Her blade catches you. You push through the pain.',
-    early: 'Too soon. She is waiting — and her blade finds you.',
+    death: 'The witch forces your mind back to the void, you watch from a distance as your hand plunges the blade downward toward the princess’s horror-filled eyes.',
+    hurt: 'The witch begins to take notice.',
     victory: [
       {
         paragraphs: [

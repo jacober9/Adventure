@@ -108,43 +108,50 @@ async function run(root, ctx, copy) {
     }
   });
 
-  await lc.wait(1000);
-
   for (let attack = 0; attack < cfg.windows.length; attack += 1) {
     attackIndex = attack;
-    phase = 'waiting';
-    await lc.wait(randInt(1300, 2800));
-    if (over) return;
-
     windowMs = cfg.windows[attack];
+    phase = 'waiting';
+
     const outcome = await new Promise((resolve) => {
+      let waitTimer = null;
       settle = (result) => {
         phase = 'idle';
         lc.clearTimeout(alarm);
+        if (waitTimer) lc.clearTimeout(waitTimer);
         flash.classList.remove('is-on');
         settle = null;
         resolve(result);
       };
 
-      // The clock starts on the frame where the red actually lands.
-      afterPaint(lc, () => {
-        if (!settle) return;
-        litAt = performance.now();
-        phase = 'lit';
-        flash.classList.add('is-on');
-        alarm = lc.timeout(() => {
-          missedFlashes += 1;
-          ctx.telemetry?.recordEvent({
-            attack_index: attackIndex,
-            window_ms: windowMs,
-            reaction_ms: null,
-            hit: false,
-            early_click: false,
-          });
-          ctx.recordMetric?.('strike', { inc_attempts: 1, windowMs });
-          settle?.('missed');
-        }, windowMs + (ctx.focusBonusMs || 0));
-      });
+      const startFlash = () => {
+        waitTimer = null;
+        if (!settle || over) return;
+        // The clock starts on the frame where the red actually lands.
+        afterPaint(lc, () => {
+          if (!settle) return;
+          litAt = performance.now();
+          phase = 'lit';
+          flash.classList.add('is-on');
+          alarm = lc.timeout(() => {
+            missedFlashes += 1;
+            ctx.telemetry?.recordEvent({
+              attack_index: attackIndex,
+              window_ms: windowMs,
+              reaction_ms: null,
+              hit: false,
+              early_click: false,
+            });
+            ctx.recordMetric?.('strike', { inc_attempts: 1, windowMs });
+            settle?.('missed');
+          }, windowMs + (ctx.focusBonusMs || 0));
+        });
+      };
+
+      // Listen through the whole pause. A click now is early, not a free miss.
+      // The first attack keeps the old opening beat inside this wait.
+      const pauseMs = randInt(1300, 2800) + (attack === 0 ? 1000 : 0);
+      waitTimer = lc.timeout(startFlash, pauseMs);
     });
 
     if (outcome === 'hit') {
@@ -153,7 +160,7 @@ async function run(root, ctx, copy) {
       continue;
     }
 
-    // She stabbed you. One heart. With hearts left, the next flash still comes.
+    // A missed flash costs one heart. With hearts left, the next flash still comes.
     root.classList.remove('is-struck');
     void root.getBoundingClientRect();
     root.classList.add('is-struck');
@@ -161,10 +168,10 @@ async function run(root, ctx, copy) {
     if (left === 0) {
       over = true;
       ctx.telemetry?.endStage(false, buildSummary(false, 0));
-      failWith(root, lc, copy.death, () => ctx.die());
+      failWith(root, lc, copy.death, () => ctx.die(), 5200);
       return;
     }
-    await showLine(root, lc, outcome === 'early' ? copy.early : copy.hurt, 2200);
+    await showLine(root, lc, copy.hurt, 2200);
     await lc.wait(500);
   }
 

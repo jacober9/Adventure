@@ -25,8 +25,11 @@ const HARD_REGAIN_PAIRS = [
 // Five flashes, in milliseconds: 0.34, 0.31, 0.28, 0.25, 0.235.
 const STRIKE_WINDOWS = [340, 310, 280, 250, 235];
 
+// Tapping is slower than a mouse click, so touch windows run 10% longer.
+const touchStrikeWindows = (windows) => windows.map((ms) => Math.round(ms * 1.1));
+
 const NORMAL_KEYBOARD = {
-  hearts: 3,
+  hearts: 4,
   cliff: { windows: [525, 475, 425, 390, 365, 350] },
   fall: {
     startSpeed: 90, // ft/s
@@ -99,7 +102,7 @@ export const difficulty = {
     touch: {
       cliff: { windows: [660, 600, 540, 500, 470, 450] },
       fall: { ...NORMAL_KEYBOARD.fall, countdownMs: 840 },
-      strike: { windows: STRIKE_WINDOWS },
+      strike: { windows: touchStrikeWindows(STRIKE_WINDOWS) },
     },
   },
 
@@ -108,7 +111,7 @@ export const difficulty = {
     touch: {
       cliff: { windows: [420, 380, 340, 310, 285, 270, 260] },
       fall: { ...HARD_KEYBOARD.fall, countdownMs: 770 },
-      strike: { windows: STRIKE_WINDOWS },
+      strike: { windows: touchStrikeWindows(STRIKE_WINDOWS) },
     },
   },
 
@@ -117,7 +120,7 @@ export const difficulty = {
     touch: {
       cliff: { windows: [360, 330, 305, 285, 270, 255, 245, 235] },
       fall: { ...NIGHTMARE_KEYBOARD.fall, countdownMs: 700 },
-      strike: { windows: [320, 295, 270, 250, 235, 220] },
+      strike: { windows: touchStrikeWindows([320, 295, 270, 250, 235, 220]) },
     },
   },
 };

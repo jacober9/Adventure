@@ -1,37 +1,35 @@
-// TEMPORARY, dev only: "previous stage" (top left) and "skip stage" (top right) buttons.
-// They are only added when running `npm run dev`, so they never ship in a build.
+// "Previous stage" (top left) and "skip stage" (top right) buttons for testing.
+// They ship in production too, so Cloudflare deploys can still jump stages.
+// Hidden until the corner is hovered, so they stay out of the way in play.
 // To remove them: delete this file and the import in js/main.js.
 
 import { go, startRun, getState, SCENE_ORDER } from '../game.js';
 
 function makeButton(label, title, side, onClick) {
+  const slot = document.createElement('div');
+  slot.className = `dev-skip-slot dev-skip-slot-${side}`;
+
   const button = document.createElement('button');
   button.type = 'button';
   button.className = `dev-skip dev-skip-${side}`;
   button.textContent = label;
   button.title = title;
   button.tabIndex = -1; // keep Space and Enter free for the game
-  button.style.cssText = [
-    'position: fixed',
-    'top: 0.3rem',
-    `${side}: 0.3rem`,
-    'z-index: 90',
-    'padding: 0.15rem 0.6rem',
-    'font: 0.75rem/1.2 system-ui, sans-serif',
-    'color: #e7dcc4',
-    'background: rgba(26, 20, 16, 0.85)',
-    'border: 1px solid #5a4d3c',
-    'border-radius: 3px',
-    'opacity: 0.6',
-    'cursor: pointer',
-  ].join(';');
-  button.addEventListener('pointerenter', () => (button.style.opacity = '1'));
-  button.addEventListener('pointerleave', () => (button.style.opacity = '0.6'));
 
   // Never take focus, so Space/Enter in a challenge cannot click these by accident.
   button.addEventListener('mousedown', (event) => event.preventDefault());
   button.addEventListener('click', onClick);
-  return button;
+
+  // Touch has no hover: first tap on the corner reveals the button, second tap uses it.
+  slot.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
+    if (slot.classList.contains('is-open')) return;
+    event.preventDefault();
+    slot.classList.add('is-open');
+  });
+
+  slot.append(button);
+  return slot;
 }
 
 export function addSkipButton() {
@@ -49,6 +47,11 @@ export function addSkipButton() {
     }
     const after = SCENE_ORDER[SCENE_ORDER.indexOf(sceneId) + 1];
     if (after) go(after);
+  });
+
+  document.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('.dev-skip-slot')) return;
+    document.querySelectorAll('.dev-skip-slot.is-open').forEach((slot) => slot.classList.remove('is-open'));
   });
 
   document.getElementById('app').append(previous, next);

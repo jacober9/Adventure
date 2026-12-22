@@ -67,7 +67,7 @@ async function run(root, ctx, copy) {
 
   lc.on(window, 'pointerdown', (event) => {
     if (over || !event.isPrimary || event.button !== 0 || !settle) return;
-    if (event.target?.closest?.('#hud, .dev-skip')) return;
+    if (event.target?.closest?.('#hud, .dev-skip, .dev-skip-slot')) return;
     if (ctx.inputMode === 'touch') event.preventDefault();
     ctx.telemetry?.noteInputDevice(ctx.inputMode === 'touch' ? 'touch' : 'mouse');
     if (phase === 'waiting') {

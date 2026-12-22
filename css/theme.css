@@ -122,3 +122,42 @@ button {
   color: var(--blood);
   font-style: italic;
 }
+
+/* Testing skip buttons: invisible until the corner is hovered. */
+.dev-skip-slot {
+  position: fixed;
+  top: 0;
+  z-index: 90;
+  min-width: 8.5rem;
+  min-height: 2.4rem;
+  padding: 0.3rem;
+}
+
+.dev-skip-slot-left {
+  left: 0;
+}
+
+.dev-skip-slot-right {
+  right: 0;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dev-skip {
+  padding: 0.15rem 0.6rem;
+  font: 0.75rem/1.2 system-ui, sans-serif;
+  color: #e7dcc4;
+  background: rgba(26, 20, 16, 0.85);
+  border: 1px solid #5a4d3c;
+  border-radius: 3px;
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+}
+
+.dev-skip-slot:hover .dev-skip,
+.dev-skip-slot:focus-within .dev-skip,
+.dev-skip-slot.is-open .dev-skip {
+  opacity: 1;
+  pointer-events: auto;
+}

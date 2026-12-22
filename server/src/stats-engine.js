@@ -1,7 +1,6 @@
 // Transactional multi-attempt cognitive telemetry ingestion, rolling summary computation,
 // cross-quest Meta Stats, Combat Readiness, history queries, and historical backfill.
 
-import crypto from 'node:crypto';
 import { DIFFICULTY_ORDER, nextRankOf } from '../../shared/catalog.js';
 import {
   RANK_BENCHMARKS,
@@ -20,7 +19,7 @@ import {
   round2,
   stdDev,
 } from '../../shared/stat-scoring.js';
-import { db } from './db.js';
+import { db } from './store.js';
 
 const VALID_OUTCOMES = new Set(['passed', 'died', 'abandoned']);
 const VALID_DEVICES = new Set(['keyboard', 'mouse', 'touch', 'mixed', 'unknown']);
@@ -59,10 +58,10 @@ function weightedAverage(entries) {
   return weightTotal > 0 ? round2(weightedSum / weightTotal) : null;
 }
 
-export function recomputeStatSummary(adventurerId, statKey) {
+export async function recomputeStatSummary(adventurerId, statKey) {
   if (!STAT_BY_KEY[statKey]) return null;
 
-  const rows = db
+  const rows = await db
     .prepare(
       `SELECT
          sr.stage_key,
@@ -102,7 +101,7 @@ export function recomputeStatSummary(adventurerId, statKey) {
   }
 
   if (!valid.length) {
-    db.prepare(`DELETE FROM user_stat_summaries WHERE adventurer_id = ? AND stat_key = ?`).run(
+    await db.prepare(`DELETE FROM user_stat_summaries WHERE adventurer_id = ? AND stat_key = ?`).run(
       adventurerId,
       statKey,
     );
@@ -138,43 +137,45 @@ export function recomputeStatSummary(adventurerId, statKey) {
   const consistencyStdDev = stdDev(last10.map((e) => e.score));
   const grade = letterGrade(currentScore);
 
-  db.prepare(
-    `INSERT INTO user_stat_summaries (
-       adventurer_id, stat_key, is_calibrated, current_score, personal_best_score,
-       personal_best_metric, first_score, consistency_std_dev, sample_count,
-       letter_grade, trend_direction, trend_delta, updated_at
-     ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-     ON CONFLICT(adventurer_id, stat_key) DO UPDATE SET
-       is_calibrated = 1,
-       current_score = excluded.current_score,
-       personal_best_score = excluded.personal_best_score,
-       personal_best_metric = excluded.personal_best_metric,
-       first_score = excluded.first_score,
-       consistency_std_dev = excluded.consistency_std_dev,
-       sample_count = excluded.sample_count,
-       letter_grade = excluded.letter_grade,
-       trend_direction = excluded.trend_direction,
-       trend_delta = excluded.trend_delta,
-       updated_at = datetime('now')`,
-  ).run(
-    adventurerId,
-    statKey,
-    currentScore,
-    round2(personalBestScore),
-    personalBestMetric ? JSON.stringify(personalBestMetric) : null,
-    firstScore,
-    consistencyStdDev,
-    valid.length,
-    grade,
-    trendDirection,
-    trendDelta,
-  );
+  await db
+    .prepare(
+      `INSERT INTO user_stat_summaries (
+         adventurer_id, stat_key, is_calibrated, current_score, personal_best_score,
+         personal_best_metric, first_score, consistency_std_dev, sample_count,
+         letter_grade, trend_direction, trend_delta, updated_at
+       ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(adventurer_id, stat_key) DO UPDATE SET
+         is_calibrated = 1,
+         current_score = excluded.current_score,
+         personal_best_score = excluded.personal_best_score,
+         personal_best_metric = excluded.personal_best_metric,
+         first_score = excluded.first_score,
+         consistency_std_dev = excluded.consistency_std_dev,
+         sample_count = excluded.sample_count,
+         letter_grade = excluded.letter_grade,
+         trend_direction = excluded.trend_direction,
+         trend_delta = excluded.trend_delta,
+         updated_at = datetime('now')`,
+    )
+    .run(
+      adventurerId,
+      statKey,
+      currentScore,
+      round2(personalBestScore),
+      personalBestMetric ? JSON.stringify(personalBestMetric) : null,
+      firstScore,
+      consistencyStdDev,
+      valid.length,
+      grade,
+      trendDirection,
+      trendDelta,
+    );
 
   return { statKey, currentScore, grade, trendDirection, trendDelta, sampleCount: valid.length };
 }
 
-export function recomputeMetaStats(adventurerId) {
-  const counts = db
+export async function recomputeMetaStats(adventurerId) {
+  const counts = await db
     .prepare(
       `SELECT
          COUNT(*) AS total_attempts,
@@ -189,7 +190,7 @@ export function recomputeMetaStats(adventurerId) {
   const totalClears = counts?.total_clears ?? 0;
   const totalDeaths = counts?.total_deaths ?? 0;
 
-  const fatal = db
+  const fatal = await db
     .prepare(
       `SELECT failed_stage_key, COUNT(*) AS c
        FROM quest_attempts
@@ -200,7 +201,7 @@ export function recomputeMetaStats(adventurerId) {
     )
     .get(adventurerId);
 
-  const summaries = db
+  const summaries = await db
     .prepare(
       `SELECT current_score, first_score, consistency_std_dev, sample_count
        FROM user_stat_summaries
@@ -238,7 +239,7 @@ export function recomputeMetaStats(adventurerId) {
     ),
   );
 
-  const clutchRows = db
+  const clutchRows = await db
     .prepare(
       `SELECT sr.stage_key, sr.primary_score_raw, sr.raw_metrics
        FROM stage_results sr
@@ -265,59 +266,47 @@ export function recomputeMetaStats(adventurerId) {
       )
     : null;
 
-  db.prepare(
-    `INSERT INTO user_meta_stats (
-       adventurer_id, total_attempts, total_clears, total_deaths,
-       most_fatal_stage_key, grit_score, growth_rate, clutch_rating,
-       consistency_index, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-     ON CONFLICT(adventurer_id) DO UPDATE SET
-       total_attempts = excluded.total_attempts,
-       total_clears = excluded.total_clears,
-       total_deaths = excluded.total_deaths,
-       most_fatal_stage_key = excluded.most_fatal_stage_key,
-       grit_score = excluded.grit_score,
-       growth_rate = excluded.growth_rate,
-       clutch_rating = excluded.clutch_rating,
-       consistency_index = excluded.consistency_index,
-       updated_at = datetime('now')`,
-  ).run(
-    adventurerId,
-    totalAttempts,
-    totalClears,
-    totalDeaths,
-    fatal?.failed_stage_key ?? null,
-    gritScore,
-    growthRate,
-    clutchRating,
-    consistencyIndex,
-  );
+  await db
+    .prepare(
+      `INSERT INTO user_meta_stats (
+         adventurer_id, total_attempts, total_clears, total_deaths,
+         most_fatal_stage_key, grit_score, growth_rate, clutch_rating,
+         consistency_index, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(adventurer_id) DO UPDATE SET
+         total_attempts = excluded.total_attempts,
+         total_clears = excluded.total_clears,
+         total_deaths = excluded.total_deaths,
+         most_fatal_stage_key = excluded.most_fatal_stage_key,
+         grit_score = excluded.grit_score,
+         growth_rate = excluded.growth_rate,
+         clutch_rating = excluded.clutch_rating,
+         consistency_index = excluded.consistency_index,
+         updated_at = datetime('now')`,
+    )
+    .run(
+      adventurerId,
+      totalAttempts,
+      totalClears,
+      totalDeaths,
+      fatal?.failed_stage_key ?? null,
+      gritScore,
+      growthRate,
+      clutchRating,
+      consistencyIndex,
+    );
 }
 
-const insertAttemptStmt = db.prepare(`
-  INSERT INTO quest_attempts (
-    id, adventurer_id, client_attempt_id, guest_session_id, quest_id,
-    difficulty, is_rank_exam, gear_snapshot, outcome, failed_stage_key,
-    window_blurred, input_device, viewport_width, started_at, completed_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  ON CONFLICT(client_attempt_id) DO NOTHING
-`);
+export async function ingestAttempts(adventurerId, attemptsArray) {
+  if (!Array.isArray(attemptsArray) || attemptsArray.length === 0) {
+    return { insertedCount: 0, attemptIds: [], touchedStats: [] };
+  }
 
-const insertStageStmt = db.prepare(`
-  INSERT INTO stage_results (
-    id, attempt_id, stage_key, primary_stat_key, secondary_stat_key,
-    passed, duration_ms, raw_metrics, primary_score_raw, secondary_score_raw,
-    scoring_version, recorded_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  ON CONFLICT(attempt_id, stage_key) DO NOTHING
-`);
-
-const ingestAttemptsTx = db.transaction((adventurerId, rawList) => {
   const touchedStats = new Set();
   const attemptIds = [];
   let insertedCount = 0;
 
-  for (const raw of rawList.slice(0, MAX_BATCH)) {
+  for (const raw of attemptsArray.slice(0, MAX_BATCH)) {
     if (!raw || typeof raw !== 'object') continue;
     const clientAttemptId = String(raw.client_attempt_id || raw.attempt_id || '').trim();
     if (!clientAttemptId) continue;
@@ -337,23 +326,32 @@ const ingestAttemptsTx = db.transaction((adventurerId, rawList) => {
     const completedAt = isoOrNow(raw.completed_at);
     const serverAttemptId = crypto.randomUUID();
 
-    const info = insertAttemptStmt.run(
-      serverAttemptId,
-      adventurerId,
-      clientAttemptId,
-      raw.guest_session_id ? String(raw.guest_session_id) : null,
-      questId,
-      difficulty,
-      isRankExam,
-      gearSnapshot,
-      outcome,
-      failedStageKey,
-      raw.window_blurred ? 1 : 0,
-      inputDevice,
-      viewportWidth,
-      startedAt,
-      completedAt,
-    );
+    const info = await db
+      .prepare(
+        `INSERT INTO quest_attempts (
+           id, adventurer_id, client_attempt_id, guest_session_id, quest_id,
+           difficulty, is_rank_exam, gear_snapshot, outcome, failed_stage_key,
+           window_blurred, input_device, viewport_width, started_at, completed_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(client_attempt_id) DO NOTHING`,
+      )
+      .run(
+        serverAttemptId,
+        adventurerId,
+        clientAttemptId,
+        raw.guest_session_id ? String(raw.guest_session_id) : null,
+        questId,
+        difficulty,
+        isRankExam,
+        gearSnapshot,
+        outcome,
+        failedStageKey,
+        raw.window_blurred ? 1 : 0,
+        inputDevice,
+        viewportWidth,
+        startedAt,
+        completedAt,
+      );
 
     if (info.changes === 0) continue; // Duplicate idempotent retry.
     insertedCount += 1;
@@ -400,20 +398,29 @@ const ingestAttemptsTx = db.transaction((adventurerId, rawList) => {
       };
 
       const durationMs = Math.max(0, Math.round(Number(stage.duration_ms) || 0));
-      insertStageStmt.run(
-        crypto.randomUUID(),
-        serverAttemptId,
-        stageKey,
-        primaryKey,
-        secondaryKey,
-        stage.passed ? 1 : 0,
-        durationMs,
-        JSON.stringify(storedMetrics),
-        primaryScore,
-        secondaryKey ? secondaryScore : null,
-        SCORING_VERSION,
-        completedAt,
-      );
+      await db
+        .prepare(
+          `INSERT INTO stage_results (
+             id, attempt_id, stage_key, primary_stat_key, secondary_stat_key,
+             passed, duration_ms, raw_metrics, primary_score_raw, secondary_score_raw,
+             scoring_version, recorded_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(attempt_id, stage_key) DO NOTHING`,
+        )
+        .run(
+          crypto.randomUUID(),
+          serverAttemptId,
+          stageKey,
+          primaryKey,
+          secondaryKey,
+          stage.passed ? 1 : 0,
+          durationMs,
+          JSON.stringify(storedMetrics),
+          primaryScore,
+          secondaryKey ? secondaryScore : null,
+          SCORING_VERSION,
+          completedAt,
+        );
 
       touchedStats.add(primaryKey);
       if (secondaryKey) touchedStats.add(secondaryKey);
@@ -422,23 +429,16 @@ const ingestAttemptsTx = db.transaction((adventurerId, rawList) => {
 
   if (insertedCount > 0) {
     for (const statKey of touchedStats) {
-      recomputeStatSummary(adventurerId, statKey);
+      await recomputeStatSummary(adventurerId, statKey);
     }
-    recomputeMetaStats(adventurerId);
+    await recomputeMetaStats(adventurerId);
   }
 
   return { insertedCount, attemptIds, touchedStats: [...touchedStats] };
-});
-
-export function ingestAttempts(adventurerId, attemptsArray) {
-  if (!Array.isArray(attemptsArray) || attemptsArray.length === 0) {
-    return { insertedCount: 0, attemptIds: [], touchedStats: [] };
-  }
-  return ingestAttemptsTx(adventurerId, attemptsArray);
 }
 
-export function getStatProfile(adventurerId) {
-  const adv = db
+export async function getStatProfile(adventurerId) {
+  const adv = await db
     .prepare(
       `SELECT rank, equipped_weapon, equipped_armor, equipped_enchantment
        FROM adventurers
@@ -446,7 +446,7 @@ export function getStatProfile(adventurerId) {
     )
     .get(adventurerId);
 
-  const summaryRows = db
+  const summaryRows = await db
     .prepare(`SELECT * FROM user_stat_summaries WHERE adventurer_id = ?`)
     .all(adventurerId);
   const byKey = Object.fromEntries(summaryRows.map((row) => [row.stat_key, row]));
@@ -468,7 +468,7 @@ export function getStatProfile(adventurerId) {
     };
   });
 
-  const metaRow = db
+  const metaRow = await db
     .prepare(`SELECT * FROM user_meta_stats WHERE adventurer_id = ?`)
     .get(adventurerId);
 
@@ -498,22 +498,23 @@ export function getStatProfile(adventurerId) {
         consistency_index: null,
       };
 
-  const deathsByStage = db
-    .prepare(
-      `SELECT failed_stage_key AS stageKey, COUNT(*) AS deaths
-       FROM quest_attempts
-       WHERE adventurer_id = ? AND outcome = 'died' AND failed_stage_key IS NOT NULL
-       GROUP BY failed_stage_key
-       ORDER BY deaths DESC`,
-    )
-    .all(adventurerId)
-    .map((row) => ({
-      stageKey: row.stageKey,
-      label: getStageMapping(row.stageKey).label,
-      deaths: row.deaths,
-    }));
+  const deathsByStage = (
+    await db
+      .prepare(
+        `SELECT failed_stage_key AS stageKey, COUNT(*) AS deaths
+         FROM quest_attempts
+         WHERE adventurer_id = ? AND outcome = 'died' AND failed_stage_key IS NOT NULL
+         GROUP BY failed_stage_key
+         ORDER BY deaths DESC`,
+      )
+      .all(adventurerId)
+  ).map((row) => ({
+    stageKey: row.stageKey,
+    label: getStageMapping(row.stageKey).label,
+    deaths: row.deaths,
+  }));
 
-  const progressRows = db
+  const progressRows = await db
     .prepare(`SELECT adventure_id, difficulty FROM progress WHERE adventurer_id = ?`)
     .all(adventurerId);
   const stageClears = {};
@@ -548,37 +549,38 @@ export function getStatProfile(adventurerId) {
   };
 }
 
-export function getStatHistory(adventurerId, statKey, limit = 20) {
+export async function getStatHistory(adventurerId, statKey, limit = 20) {
   const def = STAT_BY_KEY[statKey];
   if (!def) return null;
   const safeLimit = Math.max(1, Math.min(50, Number.parseInt(limit, 10) || 20));
 
-  const rows = db
-    .prepare(
-      `SELECT
-         sr.attempt_id,
-         sr.stage_key,
-         sr.primary_stat_key,
-         sr.secondary_stat_key,
-         sr.primary_score_raw,
-         sr.secondary_score_raw,
-         sr.raw_metrics,
-         sr.passed,
-         qa.quest_id,
-         qa.difficulty,
-         qa.is_rank_exam,
-         qa.window_blurred,
-         qa.input_device,
-         qa.completed_at
-       FROM stage_results sr
-       JOIN quest_attempts qa ON qa.id = sr.attempt_id
-       WHERE qa.adventurer_id = ?
-         AND (sr.primary_stat_key = ? OR sr.secondary_stat_key = ?)
-       ORDER BY qa.completed_at DESC, sr.recorded_at DESC
-       LIMIT ?`,
-    )
-    .all(adventurerId, statKey, statKey, safeLimit)
-    .reverse();
+  const rows = (
+    await db
+      .prepare(
+        `SELECT
+           sr.attempt_id,
+           sr.stage_key,
+           sr.primary_stat_key,
+           sr.secondary_stat_key,
+           sr.primary_score_raw,
+           sr.secondary_score_raw,
+           sr.raw_metrics,
+           sr.passed,
+           qa.quest_id,
+           qa.difficulty,
+           qa.is_rank_exam,
+           qa.window_blurred,
+           qa.input_device,
+           qa.completed_at
+         FROM stage_results sr
+         JOIN quest_attempts qa ON qa.id = sr.attempt_id
+         WHERE qa.adventurer_id = ?
+           AND (sr.primary_stat_key = ? OR sr.secondary_stat_key = ?)
+         ORDER BY qa.completed_at DESC, sr.recorded_at DESC
+         LIMIT ?`,
+      )
+      .all(adventurerId, statKey, statKey, safeLimit)
+  ).reverse();
 
   const points = rows.map((row) => {
     const isPrimary = row.primary_stat_key === statKey;
@@ -625,19 +627,21 @@ export function getStatHistory(adventurerId, statKey, limit = 20) {
     .map(([key]) => key);
 
   const deathsMap = Object.fromEntries(
-    db
-      .prepare(
-        `SELECT failed_stage_key, COUNT(*) AS deaths
-         FROM quest_attempts
-         WHERE adventurer_id = ? AND outcome = 'died' AND failed_stage_key IS NOT NULL
-         GROUP BY failed_stage_key`,
-      )
-      .all(adventurerId)
-      .map((r) => [r.failed_stage_key, r.deaths]),
+    (
+      await db
+        .prepare(
+          `SELECT failed_stage_key, COUNT(*) AS deaths
+           FROM quest_attempts
+           WHERE adventurer_id = ? AND outcome = 'died' AND failed_stage_key IS NOT NULL
+           GROUP BY failed_stage_key`,
+        )
+        .all(adventurerId)
+    ).map((r) => [r.failed_stage_key, r.deaths]),
   );
 
-  const stageBreakdowns = contributingKeys.map((stageKey) => {
-    const clears = db
+  const stageBreakdowns = [];
+  for (const stageKey of contributingKeys) {
+    const clears = await db
       .prepare(
         `SELECT qa.difficulty, MAX(sr.passed) AS cleared
          FROM stage_results sr
@@ -651,14 +655,14 @@ export function getStatHistory(adventurerId, statKey, limit = 20) {
       if (c.difficulty in tierMap && c.cleared) tierMap[c.difficulty] = true;
     }
     const meta = STAGE_STAT_MAP[stageKey];
-    return {
+    stageBreakdowns.push({
       stageKey,
       label: meta.label,
       role: meta.primaryStat === statKey ? 'primary' : 'secondary',
       clears: tierMap,
       deaths: deathsMap[stageKey] ?? 0,
-    };
-  });
+    });
+  }
 
   return {
     statKey,
@@ -672,8 +676,8 @@ export function getStatHistory(adventurerId, statKey, limit = 20) {
 }
 
 /** Recompute all stage_results scores and rebuild user_stat_summaries + user_meta_stats. */
-export const recomputeAllHistoricalStats = db.transaction(() => {
-  const stageRows = db
+export async function recomputeAllHistoricalStats() {
+  const stageRows = await db
     .prepare(
       `SELECT
          sr.id,
@@ -688,15 +692,6 @@ export const recomputeAllHistoricalStats = db.transaction(() => {
     )
     .all();
 
-  const updateStage = db.prepare(
-    `UPDATE stage_results
-     SET primary_score_raw = ?,
-         secondary_score_raw = ?,
-         raw_metrics = ?,
-         scoring_version = ?
-     WHERE id = ?`,
-  );
-
   const touchedByAdv = new Map();
   for (const row of stageRows) {
     const parsed = safeJsonParse(row.raw_metrics, {});
@@ -707,13 +702,22 @@ export const recomputeAllHistoricalStats = db.transaction(() => {
       Boolean(row.is_rank_exam),
     );
     const nextRaw = { ...parsed, headline_metric: headlineMetric };
-    updateStage.run(
-      primaryScore,
-      row.secondary_stat_key ? secondaryScore : null,
-      JSON.stringify(nextRaw),
-      SCORING_VERSION,
-      row.id,
-    );
+    await db
+      .prepare(
+        `UPDATE stage_results
+         SET primary_score_raw = ?,
+             secondary_score_raw = ?,
+             raw_metrics = ?,
+             scoring_version = ?
+         WHERE id = ?`,
+      )
+      .run(
+        primaryScore,
+        row.secondary_stat_key ? secondaryScore : null,
+        JSON.stringify(nextRaw),
+        SCORING_VERSION,
+        row.id,
+      );
     if (!touchedByAdv.has(row.adventurer_id)) touchedByAdv.set(row.adventurer_id, new Set());
     const set = touchedByAdv.get(row.adventurer_id);
     const mapping = getStageMapping(row.stage_key);
@@ -721,15 +725,15 @@ export const recomputeAllHistoricalStats = db.transaction(() => {
     if (row.secondary_stat_key) set.add(row.secondary_stat_key);
   }
 
-  const advIds = db.prepare(`SELECT id FROM adventurers`).all().map((r) => r.id);
+  const advIds = (await db.prepare(`SELECT id FROM adventurers`).all()).map((r) => r.id);
   let summariesRebuilt = 0;
   for (const advId of advIds) {
     const statsToRebuild = touchedByAdv.get(advId) ?? new Set();
     for (const key of statsToRebuild) {
-      recomputeStatSummary(advId, key);
+      await recomputeStatSummary(advId, key);
       summariesRebuilt += 1;
     }
-    recomputeMetaStats(advId);
+    await recomputeMetaStats(advId);
   }
 
   return {
@@ -738,4 +742,4 @@ export const recomputeAllHistoricalStats = db.transaction(() => {
     adventurersRebuilt: advIds.length,
     summariesRebuilt,
   };
-});
+}

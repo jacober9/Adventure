@@ -1,11 +1,22 @@
 {
-  // Static Vite build. Match this `name` to the Worker in the Cloudflare dashboard if deploy complains.
+  // Vite build + Worker API. Match this `name` to the Worker in the Cloudflare dashboard if deploy complains.
   "name": "adventure",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-18",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "witch-adventure",
+      // Replaced by `npm run d1:setup` after `npx wrangler login`.
+      "database_id": "00000000-0000-4000-8000-000000000001"
+    }
+  ],
   // Required for `wrangler preview` (branch / PR previews). Can stay empty.
   "previews": {}
 }

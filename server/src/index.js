@@ -1,10 +1,12 @@
 import http from 'node:http';
+import './db.js';
 import { handleApi } from './routes.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+  req.secure = process.env.NODE_ENV === 'production';
 
   if (req.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
     res.writeHead(204, {

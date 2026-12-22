@@ -1,12 +1,19 @@
-import crypto from 'node:crypto';
-import argon2 from 'argon2';
-import { db } from './db.js';
+import { db } from './store.js';
 
 export const COOKIE_NAME = 'witch_session';
 export const SESSION_DAYS = 30;
 
 const NAME_RE = /^[A-Za-z]{3,24}$/;
 const PASSCODE_MIN = 8;
+const PBKDF2_ITERATIONS = 100_000;
+const PBKDF2_KEY_BYTES = 32;
+
+let nodePasscode = null;
+
+/** Local Node keeps argon2 so existing sqlite accounts still log in. */
+export function setNodePasscode(impl) {
+  nodePasscode = impl;
+}
 
 export function validateName(name) {
   if (typeof name !== 'string' || !NAME_RE.test(name.trim())) {
@@ -22,20 +29,88 @@ export function validatePasscode(passcode) {
   return { ok: true, passcode };
 }
 
-export async function hashPasscode(passcode) {
-  return argon2.hash(passcode, { type: argon2.argon2id });
+function bytesToBase64(bytes) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
 }
 
-export async function verifyPasscode(hash, passcode) {
+function base64ToBytes(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function bytesToBase64Url(bytes) {
+  return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+async function derivePbkdf2(passcode, salt, iterations) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(passcode),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
+    key,
+    PBKDF2_KEY_BYTES * 8,
+  );
+  return new Uint8Array(bits);
+}
+
+async function hashPbkdf2(passcode) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await derivePbkdf2(passcode, salt, PBKDF2_ITERATIONS);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${bytesToBase64(salt)}$${bytesToBase64(hash)}`;
+}
+
+async function verifyPbkdf2(stored, passcode) {
+  const parts = String(stored).split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isInteger(iterations) || iterations < 1 || iterations > PBKDF2_ITERATIONS) return false;
   try {
-    return await argon2.verify(hash, passcode);
+    const salt = base64ToBytes(parts[2]);
+    const expected = base64ToBytes(parts[3]);
+    const actual = await derivePbkdf2(passcode, salt, iterations);
+    return timingSafeEqual(actual, expected);
   } catch {
     return false;
   }
 }
 
-export function hashToken(token) {
-  return crypto.createHash('sha256').update(token).digest('hex');
+export async function hashPasscode(passcode) {
+  if (nodePasscode?.hash) return nodePasscode.hash(passcode);
+  return hashPbkdf2(passcode);
+}
+
+export async function verifyPasscode(hash, passcode) {
+  if (typeof hash !== 'string' || !hash) return false;
+  if (hash.startsWith('pbkdf2$')) return verifyPbkdf2(hash, passcode);
+  if (hash.startsWith('$argon2') && nodePasscode?.verify) {
+    try {
+      return await nodePasscode.verify(hash, passcode);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function hashToken(token) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /** SQLite-friendly UTC datetime for a duration from now. */
@@ -46,24 +121,24 @@ export function expiryIn(hours) {
     .replace(/\.\d{3}Z$/, '');
 }
 
-export function createSession(adventurerId) {
-  const token = crypto.randomBytes(32).toString('base64url');
-  const tokenHash = hashToken(token);
+export async function createSession(adventurerId) {
+  const token = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const tokenHash = await hashToken(token);
   const expiresAt = expiryIn(SESSION_DAYS * 24);
-  db.prepare(
-    `INSERT INTO sessions (adventurer_id, token_hash, expires_at) VALUES (?, ?, ?)`,
-  ).run(adventurerId, tokenHash, expiresAt);
+  await db
+    .prepare(`INSERT INTO sessions (adventurer_id, token_hash, expires_at) VALUES (?, ?, ?)`)
+    .run(adventurerId, tokenHash, expiresAt);
   return { token, expiresAt };
 }
 
-export function destroySession(token) {
+export async function destroySession(token) {
   if (!token) return;
-  db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(hashToken(token));
+  await db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(await hashToken(token));
 }
 
-export function adventurerFromSession(token) {
+export async function adventurerFromSession(token) {
   if (!token) return null;
-  const row = db
+  const row = await db
     .prepare(
       `SELECT a.*
        FROM sessions s
@@ -71,7 +146,7 @@ export function adventurerFromSession(token) {
        WHERE s.token_hash = ?
          AND s.expires_at > datetime('now')`,
     )
-    .get(hashToken(token));
+    .get(await hashToken(token));
   return row ?? null;
 }
 
@@ -88,7 +163,12 @@ export function parseCookies(header) {
   return out;
 }
 
-export function sessionCookie(token, expiresAt) {
+function cookieSecure(req) {
+  if (req?.secure) return true;
+  return typeof process !== 'undefined' && process.env?.NODE_ENV === 'production';
+}
+
+export function sessionCookie(token, expiresAt, req) {
   const expiresMs = Date.parse(expiresAt.includes('T') ? expiresAt : `${expiresAt.replace(' ', 'T')}Z`);
   const maxAge = Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
   const parts = [
@@ -98,11 +178,11 @@ export function sessionCookie(token, expiresAt) {
     'SameSite=Lax',
     `Max-Age=${maxAge}`,
   ];
-  if (process.env.NODE_ENV === 'production') parts.push('Secure');
+  if (cookieSecure(req)) parts.push('Secure');
   return parts.join('; ');
 }
 
-export function clearSessionCookie() {
+export function clearSessionCookie(req) {
   const parts = [
     `${COOKIE_NAME}=`,
     'Path=/',
@@ -110,7 +190,7 @@ export function clearSessionCookie() {
     'SameSite=Lax',
     'Max-Age=0',
   ];
-  if (process.env.NODE_ENV === 'production') parts.push('Secure');
+  if (cookieSecure(req)) parts.push('Secure');
   return parts.join('; ');
 }
 

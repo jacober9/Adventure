@@ -8,7 +8,8 @@ import {
   rankIndex,
 } from '../../shared/catalog.js';
 import { ADVENTURE_CATALOG } from './adventures.js';
-import { db, buildGuildState, publicAdventurer } from './db.js';
+import { db } from './store.js';
+import { buildGuildState, publicAdventurer } from './guild-state.js';
 import { STAT_BY_KEY } from '../../shared/stat-catalog.js';
 import { getStatHistory, getStatProfile, ingestAttempts } from './stats-engine.js';
 import {
@@ -34,15 +35,22 @@ import {
   validateEmail,
 } from './recovery.js';
 
-function sessionToken(req) {
-  return parseCookies(req.headers.cookie)[COOKIE_NAME] ?? null;
+function cookieHeader(req) {
+  const headers = req.headers;
+  if (!headers) return undefined;
+  if (typeof headers.get === 'function') return headers.get('cookie') ?? undefined;
+  return headers.cookie;
 }
 
-function withSession(adventurer, token, expiresAt) {
+function sessionToken(req) {
+  return parseCookies(cookieHeader(req))[COOKIE_NAME] ?? null;
+}
+
+function withSession(req, adventurer, token, expiresAt) {
   return {
     status: 200,
     body: publicAdventurer(adventurer),
-    headers: { 'Set-Cookie': sessionCookie(token, expiresAt) },
+    headers: { 'Set-Cookie': sessionCookie(token, expiresAt, req) },
   };
 }
 
@@ -81,32 +89,34 @@ function sanitizeMetrics(raw) {
   };
 }
 
-function mergeStats(adventurerId, incoming) {
+async function mergeStats(adventurerId, incoming) {
   const clean = sanitizeMetrics(incoming);
   if (!clean) return;
 
-  const existing = db
+  const existing = await db
     .prepare(`SELECT * FROM adventurer_stats WHERE adventurer_id = ?`)
     .get(adventurerId);
 
   if (!existing) {
-    db.prepare(
-      `INSERT INTO adventurer_stats (
-         adventurer_id, reaction_score, timing_score, scanning_score, memory_score, processing_score,
-         best_reaction_ms, best_strike_ms, best_fall_speed, calibrated, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-    ).run(
-      adventurerId,
-      clean.reaction,
-      clean.timing,
-      clean.scanning,
-      clean.memory,
-      clean.processing,
-      clean.bestReactionMs,
-      clean.bestStrikeMs,
-      clean.bestFallSpeed,
-      clean.calibrated,
-    );
+    await db
+      .prepare(
+        `INSERT INTO adventurer_stats (
+           adventurer_id, reaction_score, timing_score, scanning_score, memory_score, processing_score,
+           best_reaction_ms, best_strike_ms, best_fall_speed, calibrated, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      )
+      .run(
+        adventurerId,
+        clean.reaction,
+        clean.timing,
+        clean.scanning,
+        clean.memory,
+        clean.processing,
+        clean.bestReactionMs,
+        clean.bestStrikeMs,
+        clean.bestFallSpeed,
+        clean.calibrated,
+      );
     return;
   }
 
@@ -123,45 +133,49 @@ function mergeStats(adventurerId, incoming) {
     return Math.min(oldVal, newVal);
   };
 
-  db.prepare(
-    `UPDATE adventurer_stats
-     SET reaction_score = ?,
-         timing_score = ?,
-         scanning_score = ?,
-         memory_score = ?,
-         processing_score = ?,
-         best_reaction_ms = ?,
-         best_strike_ms = ?,
-         best_fall_speed = ?,
-         calibrated = ?,
-         updated_at = datetime('now')
-     WHERE adventurer_id = ?`,
-  ).run(
-    blend(existing.reaction_score, clean.reaction),
-    blend(existing.timing_score, clean.timing),
-    blend(existing.scanning_score, clean.scanning),
-    blend(existing.memory_score, clean.memory),
-    blend(existing.processing_score, clean.processing),
-    bestMin(existing.best_reaction_ms, clean.bestReactionMs),
-    bestMin(existing.best_strike_ms, clean.bestStrikeMs),
-    bestMin(existing.best_fall_speed, clean.bestFallSpeed),
-    existing.calibrated || clean.calibrated ? 1 : 0,
-    adventurerId,
-  );
+  await db
+    .prepare(
+      `UPDATE adventurer_stats
+       SET reaction_score = ?,
+           timing_score = ?,
+           scanning_score = ?,
+           memory_score = ?,
+           processing_score = ?,
+           best_reaction_ms = ?,
+           best_strike_ms = ?,
+           best_fall_speed = ?,
+           calibrated = ?,
+           updated_at = datetime('now')
+       WHERE adventurer_id = ?`,
+    )
+    .run(
+      blend(existing.reaction_score, clean.reaction),
+      blend(existing.timing_score, clean.timing),
+      blend(existing.scanning_score, clean.scanning),
+      blend(existing.memory_score, clean.memory),
+      blend(existing.processing_score, clean.processing),
+      bestMin(existing.best_reaction_ms, clean.bestReactionMs),
+      bestMin(existing.best_strike_ms, clean.bestStrikeMs),
+      bestMin(existing.best_fall_speed, clean.bestFallSpeed),
+      existing.calibrated || clean.calibrated ? 1 : 0,
+      adventurerId,
+    );
 }
 
-function addInventoryItem(adventurerId, itemId, qty) {
+async function addInventoryItem(adventurerId, itemId, qty) {
   if (!ITEM_BY_ID[itemId] || qty <= 0) return;
-  db.prepare(
-    `INSERT INTO inventory (adventurer_id, item_id, quantity, acquired_at)
-     VALUES (?, ?, ?, datetime('now'))
-     ON CONFLICT(adventurer_id, item_id)
-     DO UPDATE SET quantity = quantity + excluded.quantity`,
-  ).run(adventurerId, itemId, qty);
+  await db
+    .prepare(
+      `INSERT INTO inventory (adventurer_id, item_id, quantity, acquired_at)
+       VALUES (?, ?, ?, datetime('now'))
+       ON CONFLICT(adventurer_id, item_id)
+       DO UPDATE SET quantity = quantity + excluded.quantity`,
+    )
+    .run(adventurerId, itemId, qty);
 }
 
-function getClearedSet(row) {
-  const rows = db
+async function getClearedSet(row) {
+  const rows = await db
     .prepare(`SELECT adventure_id, difficulty FROM progress WHERE adventurer_id = ?`)
     .all(row.id);
   const set = new Set(rows.map((r) => `${r.adventure_id}:${r.difficulty}`));
@@ -170,8 +184,8 @@ function getClearedSet(row) {
   return set;
 }
 
-const createAdventurerTx = db.transaction((name, passcodeHash, xp, metrics) => {
-  const result = db
+async function createAdventurerRecord(name, passcodeHash, xp, metrics) {
+  const result = await db
     .prepare(
       `INSERT INTO adventurers (
          name, passcode_hash, xp, normal_cleared_at,
@@ -182,38 +196,42 @@ const createAdventurerTx = db.transaction((name, passcodeHash, xp, metrics) => {
 
   const id = result.lastInsertRowid;
 
-  db.prepare(
-    `INSERT INTO progress (adventurer_id, adventure_id, difficulty, cleared_at)
-     VALUES (?, 'witch', 'normal', datetime('now'))
-     ON CONFLICT(adventurer_id, adventure_id, difficulty) DO NOTHING`,
-  ).run(id);
+  await db
+    .prepare(
+      `INSERT INTO progress (adventurer_id, adventure_id, difficulty, cleared_at)
+       VALUES (?, 'witch', 'normal', datetime('now'))
+       ON CONFLICT(adventurer_id, adventure_id, difficulty) DO NOTHING`,
+    )
+    .run(id);
 
   // Starter witch loot + sellable ash.
-  addInventoryItem(id, 'crimson_ring', 1);
-  addInventoryItem(id, 'black_orb', 1);
-  addInventoryItem(id, 'witch_ash', 1);
+  await addInventoryItem(id, 'crimson_ring', 1);
+  await addInventoryItem(id, 'black_orb', 1);
+  await addInventoryItem(id, 'witch_ash', 1);
 
   const clean = sanitizeMetrics(metrics);
-  db.prepare(
-    `INSERT INTO adventurer_stats (
-       adventurer_id, reaction_score, timing_score, scanning_score, memory_score, processing_score,
-       best_reaction_ms, best_strike_ms, best_fall_speed, calibrated
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    id,
-    clean?.reaction ?? 50,
-    clean?.timing ?? 50,
-    clean?.scanning ?? 50,
-    clean?.memory ?? 50,
-    clean?.processing ?? 50,
-    clean?.bestReactionMs ?? null,
-    clean?.bestStrikeMs ?? null,
-    clean?.bestFallSpeed ?? null,
-    clean?.calibrated ?? 0,
-  );
+  await db
+    .prepare(
+      `INSERT INTO adventurer_stats (
+         adventurer_id, reaction_score, timing_score, scanning_score, memory_score, processing_score,
+         best_reaction_ms, best_strike_ms, best_fall_speed, calibrated
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      id,
+      clean?.reaction ?? 50,
+      clean?.timing ?? 50,
+      clean?.scanning ?? 50,
+      clean?.memory ?? 50,
+      clean?.processing ?? 50,
+      clean?.bestReactionMs ?? null,
+      clean?.bestStrikeMs ?? null,
+      clean?.bestFallSpeed ?? null,
+      clean?.calibrated ?? 0,
+    );
 
   return db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(id);
-});
+}
 
 async function createAdventurer(req) {
   const body = await readJson(req);
@@ -223,7 +241,7 @@ async function createAdventurer(req) {
   if (!passCheck.ok) return { status: 400, body: { error: passCheck.error } };
 
   const xp = Math.max(0, Math.min(10_000, Number.parseInt(body.xp, 10) || 0));
-  const existing = db
+  const existing = await db
     .prepare(`SELECT id FROM adventurers WHERE name = ? COLLATE NOCASE`)
     .get(nameCheck.name);
   if (existing) {
@@ -245,16 +263,16 @@ async function createAdventurer(req) {
   }
 
   const passcodeHash = await hashPasscode(passCheck.passcode);
-  const adventurer = createAdventurerTx(nameCheck.name, passcodeHash, xp, body.metrics);
+  const adventurer = await createAdventurerRecord(nameCheck.name, passcodeHash, xp, body.metrics);
   if (attempts.length > 0) {
     try {
-      ingestAttempts(adventurer.id, attempts);
+      await ingestAttempts(adventurer.id, attempts);
     } catch (err) {
       console.error('Failed to claim guest attempts on signup:', err);
     }
   }
-  const session = createSession(adventurer.id);
-  return withSession(adventurer, session.token, session.expiresAt);
+  const session = await createSession(adventurer.id);
+  return withSession(req, adventurer, session.token, session.expiresAt);
 }
 
 async function login(req) {
@@ -266,93 +284,93 @@ async function login(req) {
     return { status: 401, body: { error: DEAD_LINE } };
   }
 
-  const adventurer = db
+  const adventurer = await db
     .prepare(`SELECT * FROM adventurers WHERE name = ? COLLATE NOCASE`)
     .get(nameCheck.name);
   if (!adventurer || !(await verifyPasscode(adventurer.passcode_hash, passCheck.passcode))) {
     return { status: 401, body: { error: DEAD_LINE } };
   }
 
-  const session = createSession(adventurer.id);
-  return withSession(adventurer, session.token, session.expiresAt);
+  const session = await createSession(adventurer.id);
+  return withSession(req, adventurer, session.token, session.expiresAt);
 }
 
-function me(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+async function me(req) {
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
   return { status: 200, body: publicAdventurer(adventurer) };
 }
 
-function logout(req) {
-  destroySession(sessionToken(req));
+async function logout(req) {
+  await destroySession(sessionToken(req));
   return {
     status: 200,
     body: { ok: true },
-    headers: { 'Set-Cookie': clearSessionCookie() },
+    headers: { 'Set-Cookie': clearSessionCookie(req) },
   };
 }
 
-function guildState(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+async function guildState(req) {
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
-  return { status: 200, body: buildGuildState(adventurer.id) };
+  return { status: 200, body: await buildGuildState(adventurer.id) };
 }
 
-function completeGuildIntro(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+async function completeGuildIntro(req) {
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
-  db.prepare(`UPDATE adventurers SET guild_intro_done = 1 WHERE id = ?`).run(adventurer.id);
-  const updated = db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(adventurer.id);
+  await db.prepare(`UPDATE adventurers SET guild_intro_done = 1 WHERE id = ?`).run(adventurer.id);
+  const updated = await db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(adventurer.id);
   return { status: 200, body: publicAdventurer(updated) };
 }
 
 async function submitAttemptRoute(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
   const body = await readJson(req);
   const attempt = body?.attempt && typeof body.attempt === 'object' ? body.attempt : body;
   if (!attempt || typeof attempt !== 'object') {
     return { status: 400, body: { error: 'Missing attempt payload.' } };
   }
-  const result = ingestAttempts(adventurer.id, [attempt]);
+  const result = await ingestAttempts(adventurer.id, [attempt]);
   return {
     status: 200,
     body: {
       ok: true,
       attemptId: result.attemptIds[0] ?? null,
       insertedCount: result.insertedCount,
-      profile: getStatProfile(adventurer.id),
+      profile: await getStatProfile(adventurer.id),
     },
   };
 }
 
 async function claimAttemptsRoute(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
   const body = await readJson(req);
   const list = Array.isArray(body?.attempts) ? body.attempts : [];
   if (list.length > 50) {
     return { status: 400, body: { error: 'Too many attempts in one batch.' } };
   }
-  const result = ingestAttempts(adventurer.id, list);
+  const result = await ingestAttempts(adventurer.id, list);
   return {
     status: 200,
     body: {
       ok: true,
       claimed: result.insertedCount,
-      profile: getStatProfile(adventurer.id),
+      profile: await getStatProfile(adventurer.id),
     },
   };
 }
 
-function statsProfileRoute(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+async function statsProfileRoute(req) {
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
-  return { status: 200, body: getStatProfile(adventurer.id) };
+  return { status: 200, body: await getStatProfile(adventurer.id) };
 }
 
-function statsHistoryRoute(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+async function statsHistoryRoute(req) {
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
   const url = new URL(req.url ?? '/', 'http://localhost');
   const statKey = url.searchParams.get('statKey') || '';
@@ -360,25 +378,29 @@ function statsHistoryRoute(req) {
   if (!STAT_BY_KEY[statKey]) {
     return { status: 400, body: { error: 'Unknown statKey.' } };
   }
-  return { status: 200, body: getStatHistory(adventurer.id, statKey, limit) };
+  return { status: 200, body: await getStatHistory(adventurer.id, statKey, limit) };
 }
 
-const completeExamTx = db.transaction((adventurerId, targetRank, exam, metrics) => {
-  db.prepare(
-    `UPDATE adventurers
-     SET xp = xp + ?,
-         gold = gold + ?,
-         rank = ?
-     WHERE id = ?`,
-  ).run(exam.rewardXp, exam.rewardGold, targetRank, adventurerId);
+async function completeExam(adventurerId, targetRank, exam, metrics) {
+  await db
+    .prepare(
+      `UPDATE adventurers
+       SET xp = xp + ?,
+           gold = gold + ?,
+           rank = ?
+       WHERE id = ?`,
+    )
+    .run(exam.rewardXp, exam.rewardGold, targetRank, adventurerId);
 
-  db.prepare(
-    `INSERT INTO rank_exams (adventurer_id, target_rank, cleared_at)
-     VALUES (?, ?, datetime('now'))
-     ON CONFLICT(adventurer_id, target_rank) DO NOTHING`,
-  ).run(adventurerId, targetRank);
+  await db
+    .prepare(
+      `INSERT INTO rank_exams (adventurer_id, target_rank, cleared_at)
+       VALUES (?, ?, datetime('now'))
+       ON CONFLICT(adventurer_id, target_rank) DO NOTHING`,
+    )
+    .run(adventurerId, targetRank);
 
-  mergeStats(adventurerId, metrics);
+  await mergeStats(adventurerId, metrics);
 
   return {
     xp: exam.rewardXp,
@@ -387,35 +409,39 @@ const completeExamTx = db.transaction((adventurerId, targetRank, exam, metrics) 
     drops: [],
     promotedTo: targetRank,
   };
-});
+}
 
-const completeQuestTx = db.transaction((adventurerId, questId, difficulty, reward, runXp, metrics) => {
+async function completeQuest(adventurerId, questId, difficulty, reward, runXp, metrics) {
   const xpAward = Math.max(reward.xp, runXp);
   const setHard = questId === 'witch' && difficulty === 'hard';
 
-  db.prepare(
-    `UPDATE adventurers
-     SET xp = xp + ?,
-         gold = gold + ?,
-         guild_points = guild_points + ?,
-         hard_cleared_at = CASE WHEN ? THEN COALESCE(hard_cleared_at, datetime('now')) ELSE hard_cleared_at END
-     WHERE id = ?`,
-  ).run(xpAward, reward.gold, reward.guildPoints, setHard ? 1 : 0, adventurerId);
+  await db
+    .prepare(
+      `UPDATE adventurers
+       SET xp = xp + ?,
+           gold = gold + ?,
+           guild_points = guild_points + ?,
+           hard_cleared_at = CASE WHEN ? THEN COALESCE(hard_cleared_at, datetime('now')) ELSE hard_cleared_at END
+       WHERE id = ?`,
+    )
+    .run(xpAward, reward.gold, reward.guildPoints, setHard ? 1 : 0, adventurerId);
 
-  db.prepare(
-    `INSERT INTO progress (adventurer_id, adventure_id, difficulty, cleared_at)
-     VALUES (?, ?, ?, datetime('now'))
-     ON CONFLICT(adventurer_id, adventure_id, difficulty) DO NOTHING`,
-  ).run(adventurerId, questId, difficulty);
+  await db
+    .prepare(
+      `INSERT INTO progress (adventurer_id, adventure_id, difficulty, cleared_at)
+       VALUES (?, ?, ?, datetime('now'))
+       ON CONFLICT(adventurer_id, adventure_id, difficulty) DO NOTHING`,
+    )
+    .run(adventurerId, questId, difficulty);
 
   const drops = [];
   for (const drop of reward.drops ?? []) {
-    addInventoryItem(adventurerId, drop.itemId, drop.qty);
+    await addInventoryItem(adventurerId, drop.itemId, drop.qty);
     const def = ITEM_BY_ID[drop.itemId];
     drops.push({ itemId: drop.itemId, name: def?.name ?? drop.itemId, qty: drop.qty });
   }
 
-  mergeStats(adventurerId, metrics);
+  await mergeStats(adventurerId, metrics);
 
   return {
     xp: xpAward,
@@ -424,10 +450,10 @@ const completeQuestTx = db.transaction((adventurerId, questId, difficulty, rewar
     drops,
     promotedTo: null,
   };
-});
+}
 
 async function completeRun(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
 
   const body = await readJson(req);
@@ -445,10 +471,10 @@ async function completeRun(req) {
     const exam = RANK_EXAMS[targetRank];
     if (!exam) return { status: 400, body: { error: 'Unknown rank trial.' } };
 
-    const rewards = completeExamTx(adventurer.id, targetRank, exam, body.metrics);
+    const rewards = await completeExam(adventurer.id, targetRank, exam, body.metrics);
     return {
       status: 200,
-      body: { rewards, guild: buildGuildState(adventurer.id) },
+      body: { rewards, guild: await buildGuildState(adventurer.id) },
     };
   }
 
@@ -459,7 +485,7 @@ async function completeRun(req) {
     return { status: 400, body: { error: 'Unknown quest or difficulty.' } };
   }
 
-  const clearedSet = getClearedSet(adventurer);
+  const clearedSet = await getClearedSet(adventurer);
   if (!isDifficultyUnlocked(questId, difficulty, clearedSet, adventurer.rank || 'F')) {
     return {
       status: 403,
@@ -469,11 +495,11 @@ async function completeRun(req) {
 
   const reward = quest.rewards[difficulty];
   const runXp = Math.max(0, Math.min(5_000, Number.parseInt(body.xp, 10) || 0));
-  const rewards = completeQuestTx(adventurer.id, questId, difficulty, reward, runXp, body.metrics);
+  const rewards = await completeQuest(adventurer.id, questId, difficulty, reward, runXp, body.metrics);
 
   return {
     status: 200,
-    body: { rewards, guild: buildGuildState(adventurer.id) },
+    body: { rewards, guild: await buildGuildState(adventurer.id) },
   };
 }
 
@@ -484,7 +510,7 @@ const EQUIP_COLUMN = {
 };
 
 async function equipItem(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
 
   const body = await readJson(req);
@@ -498,7 +524,7 @@ async function equipItem(req) {
     if (!def || def.category !== slot) {
       return { status: 400, body: { error: 'That item does not fit this slot.' } };
     }
-    const owned = db
+    const owned = await db
       .prepare(`SELECT quantity FROM inventory WHERE adventurer_id = ? AND item_id = ?`)
       .get(adventurer.id, itemId);
     if (!owned || owned.quantity < 1) {
@@ -506,17 +532,12 @@ async function equipItem(req) {
     }
   }
 
-  db.prepare(`UPDATE adventurers SET ${column} = ? WHERE id = ?`).run(itemId, adventurer.id);
-  return { status: 200, body: { guild: buildGuildState(adventurer.id) } };
+  await db.prepare(`UPDATE adventurers SET ${column} = ? WHERE id = ?`).run(itemId, adventurer.id);
+  return { status: 200, body: { guild: await buildGuildState(adventurer.id) } };
 }
 
-const buyItemTx = db.transaction((adventurerId, item, quantity, totalCost) => {
-  db.prepare(`UPDATE adventurers SET gold = gold - ? WHERE id = ?`).run(totalCost, adventurerId);
-  addInventoryItem(adventurerId, item.id, quantity);
-});
-
 async function buyItem(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
 
   const body = await readJson(req);
@@ -534,7 +555,7 @@ async function buyItem(req) {
     : 1;
 
   if (!item.stackable) {
-    const owned = db
+    const owned = await db
       .prepare(`SELECT quantity FROM inventory WHERE adventurer_id = ? AND item_id = ?`)
       .get(adventurer.id, item.id);
     if (owned && owned.quantity > 0) {
@@ -547,26 +568,13 @@ async function buyItem(req) {
     return { status: 400, body: { error: 'Not enough gold.' } };
   }
 
-  buyItemTx(adventurer.id, item, quantity, totalCost);
-  return { status: 200, body: { guild: buildGuildState(adventurer.id) } };
+  await db.prepare(`UPDATE adventurers SET gold = gold - ? WHERE id = ?`).run(totalCost, adventurer.id);
+  await addInventoryItem(adventurer.id, item.id, quantity);
+  return { status: 200, body: { guild: await buildGuildState(adventurer.id) } };
 }
 
-const sellItemTx = db.transaction((adventurerId, item, quantity, currentQty, earned) => {
-  if (currentQty <= quantity) {
-    db.prepare(`DELETE FROM inventory WHERE adventurer_id = ? AND item_id = ?`).run(
-      adventurerId,
-      item.id,
-    );
-  } else {
-    db.prepare(
-      `UPDATE inventory SET quantity = quantity - ? WHERE adventurer_id = ? AND item_id = ?`,
-    ).run(quantity, adventurerId, item.id);
-  }
-  db.prepare(`UPDATE adventurers SET gold = gold + ? WHERE id = ?`).run(earned, adventurerId);
-});
-
 async function sellItem(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
 
   const body = await readJson(req);
@@ -584,7 +592,7 @@ async function sellItem(req) {
     return { status: 400, body: { error: 'Unequip that item before selling it.' } };
   }
 
-  const owned = db
+  const owned = await db
     .prepare(`SELECT quantity FROM inventory WHERE adventurer_id = ? AND item_id = ?`)
     .get(adventurer.id, itemId);
   if (!owned || owned.quantity < 1) {
@@ -593,25 +601,21 @@ async function sellItem(req) {
 
   const quantity = Math.max(1, Math.min(owned.quantity, Number.parseInt(body.quantity, 10) || 1));
   const earned = item.sellPrice * quantity;
-  sellItemTx(adventurer.id, item, quantity, owned.quantity, earned);
-  return { status: 200, body: { earned, guild: buildGuildState(adventurer.id) } };
+  if (owned.quantity <= quantity) {
+    await db
+      .prepare(`DELETE FROM inventory WHERE adventurer_id = ? AND item_id = ?`)
+      .run(adventurer.id, item.id);
+  } else {
+    await db
+      .prepare(`UPDATE inventory SET quantity = quantity - ? WHERE adventurer_id = ? AND item_id = ?`)
+      .run(quantity, adventurer.id, item.id);
+  }
+  await db.prepare(`UPDATE adventurers SET gold = gold + ? WHERE id = ?`).run(earned, adventurer.id);
+  return { status: 200, body: { earned, guild: await buildGuildState(adventurer.id) } };
 }
 
-const consumePotionTx = db.transaction((adventurerId, itemId, currentQty) => {
-  if (currentQty <= 1) {
-    db.prepare(`DELETE FROM inventory WHERE adventurer_id = ? AND item_id = ?`).run(
-      adventurerId,
-      itemId,
-    );
-  } else {
-    db.prepare(
-      `UPDATE inventory SET quantity = quantity - 1 WHERE adventurer_id = ? AND item_id = ?`,
-    ).run(adventurerId, itemId);
-  }
-});
-
 async function consumePotion(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
 
   const body = await readJson(req);
@@ -621,19 +625,27 @@ async function consumePotion(req) {
     return { status: 400, body: { error: 'That is not a potion.' } };
   }
 
-  const owned = db
+  const owned = await db
     .prepare(`SELECT quantity FROM inventory WHERE adventurer_id = ? AND item_id = ?`)
     .get(adventurer.id, itemId);
   if (!owned || owned.quantity < 1) {
     return { status: 400, body: { error: 'You have none left.' } };
   }
 
-  consumePotionTx(adventurer.id, itemId, owned.quantity);
-  return { status: 200, body: { itemId, guild: buildGuildState(adventurer.id) } };
+  if (owned.quantity <= 1) {
+    await db
+      .prepare(`DELETE FROM inventory WHERE adventurer_id = ? AND item_id = ?`)
+      .run(adventurer.id, itemId);
+  } else {
+    await db
+      .prepare(`UPDATE inventory SET quantity = quantity - 1 WHERE adventurer_id = ? AND item_id = ?`)
+      .run(adventurer.id, itemId);
+  }
+  return { status: 200, body: { itemId, guild: await buildGuildState(adventurer.id) } };
 }
 
 async function hardClear(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
 
   const body = await readJson(req);
@@ -642,31 +654,35 @@ async function hardClear(req) {
     Math.max(0, Math.min(10_000, Number.parseInt(body.xp, 10) || 0)),
   );
 
-  db.prepare(
-    `UPDATE adventurers
-     SET xp = ?,
-         hard_cleared_at = COALESCE(hard_cleared_at, datetime('now'))
-     WHERE id = ?`,
-  ).run(xp, adventurer.id);
+  await db
+    .prepare(
+      `UPDATE adventurers
+       SET xp = ?,
+           hard_cleared_at = COALESCE(hard_cleared_at, datetime('now'))
+       WHERE id = ?`,
+    )
+    .run(xp, adventurer.id);
 
-  db.prepare(
-    `INSERT INTO progress (adventurer_id, adventure_id, difficulty, cleared_at)
-     VALUES (?, 'witch', 'hard', datetime('now'))
-     ON CONFLICT(adventurer_id, adventure_id, difficulty) DO NOTHING`,
-  ).run(adventurer.id);
+  await db
+    .prepare(
+      `INSERT INTO progress (adventurer_id, adventure_id, difficulty, cleared_at)
+       VALUES (?, 'witch', 'hard', datetime('now'))
+       ON CONFLICT(adventurer_id, adventure_id, difficulty) DO NOTHING`,
+    )
+    .run(adventurer.id);
 
-  const updated = db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(adventurer.id);
+  const updated = await db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(adventurer.id);
   return { status: 200, body: publicAdventurer(updated) };
 }
 
-function listAdventures(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+async function listAdventures(req) {
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
   return { status: 200, body: { adventures: ADVENTURE_CATALOG } };
 }
 
 async function setRecoveryEmail(req) {
-  const adventurer = adventurerFromSession(sessionToken(req));
+  const adventurer = await adventurerFromSession(sessionToken(req));
   if (!adventurer) return { status: 401, body: { error: 'No session.' } };
 
   const body = await readJson(req);
@@ -679,13 +695,15 @@ async function setRecoveryEmail(req) {
     return { status: 200, body: publicAdventurer(adventurer) };
   }
 
-  db.prepare(
-    `UPDATE adventurers
-     SET recovery_email = ?, recovery_email_verified_at = NULL
-     WHERE id = ?`,
-  ).run(emailCheck.email, adventurer.id);
+  await db
+    .prepare(
+      `UPDATE adventurers
+       SET recovery_email = ?, recovery_email_verified_at = NULL
+       WHERE id = ?`,
+    )
+    .run(emailCheck.email, adventurer.id);
 
-  const token = createRecoveryToken(adventurer.id, 'verify', 24);
+  const token = await createRecoveryToken(adventurer.id, 'verify', 24);
   const link = `${clientOrigin()}/?recover=verify&token=${encodeURIComponent(token)}`;
   await sendMail({
     to: emailCheck.email,
@@ -693,29 +711,31 @@ async function setRecoveryEmail(req) {
     text: `Adventurer ${adventurer.name},\n\nOpen this link to seal your recovery email in the ledger:\n\n${link}\n\nIf you did not ask for this, let the letter burn.`,
   });
 
-  const updated = db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(adventurer.id);
+  const updated = await db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(adventurer.id);
   return { status: 200, body: { ...publicAdventurer(updated), sent: true } };
 }
 
 async function verifyRecoveryEmail(req) {
   const body = await readJson(req);
-  const row = findRecoveryToken(body.token, 'verify');
+  const row = await findRecoveryToken(body.token, 'verify');
   if (!row) return { status: 400, body: { error: 'That seal has faded.' } };
 
-  db.prepare(
-    `UPDATE adventurers
-     SET recovery_email_verified_at = datetime('now')
-     WHERE id = ?`,
-  ).run(row.adventurer_id);
-  consumeRecoveryToken(row.id);
+  await db
+    .prepare(
+      `UPDATE adventurers
+       SET recovery_email_verified_at = datetime('now')
+       WHERE id = ?`,
+    )
+    .run(row.adventurer_id);
+  await consumeRecoveryToken(row.id);
 
-  const updated = db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(row.adventurer_id);
-  const existing = adventurerFromSession(sessionToken(req));
+  const updated = await db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(row.adventurer_id);
+  const existing = await adventurerFromSession(sessionToken(req));
   if (existing?.id === updated.id) {
     return { status: 200, body: publicAdventurer(updated) };
   }
-  const session = createSession(updated.id);
-  return withSession(updated, session.token, session.expiresAt);
+  const session = await createSession(updated.id);
+  return withSession(req, updated, session.token, session.expiresAt);
 }
 
 async function forgotPasscode(req) {
@@ -723,7 +743,7 @@ async function forgotPasscode(req) {
   const nameCheck = validateName(body.name);
   if (!nameCheck.ok) return { status: 401, body: { error: DEAD_LINE } };
 
-  const adventurer = db
+  const adventurer = await db
     .prepare(`SELECT * FROM adventurers WHERE name = ? COLLATE NOCASE`)
     .get(nameCheck.name);
 
@@ -731,7 +751,7 @@ async function forgotPasscode(req) {
     return { status: 401, body: { error: DEAD_LINE } };
   }
 
-  const token = createRecoveryToken(adventurer.id, 'reset', 2);
+  const token = await createRecoveryToken(adventurer.id, 'reset', 2);
   const link = `${clientOrigin()}/?recover=reset&token=${encodeURIComponent(token)}`;
   await sendMail({
     to: adventurer.recovery_email,
@@ -744,116 +764,103 @@ async function forgotPasscode(req) {
 
 async function resetPasscode(req) {
   const body = await readJson(req);
-  const row = findRecoveryToken(body.token, 'reset');
+  const row = await findRecoveryToken(body.token, 'reset');
   if (!row) return { status: 400, body: { error: 'That seal has faded.' } };
 
   const passCheck = validatePasscode(body.passcode);
   if (!passCheck.ok) return { status: 400, body: { error: passCheck.error } };
 
   const passcodeHash = await hashPasscode(passCheck.passcode);
-  db.prepare(`UPDATE adventurers SET passcode_hash = ? WHERE id = ?`).run(
+  await db.prepare(`UPDATE adventurers SET passcode_hash = ? WHERE id = ?`).run(
     passcodeHash,
     row.adventurer_id,
   );
-  consumeRecoveryToken(row.id);
+  await consumeRecoveryToken(row.id);
   // Old sessions die with the old passcode.
-  db.prepare(`DELETE FROM sessions WHERE adventurer_id = ?`).run(row.adventurer_id);
+  await db.prepare(`DELETE FROM sessions WHERE adventurer_id = ?`).run(row.adventurer_id);
 
-  const adventurer = db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(row.adventurer_id);
-  const session = createSession(adventurer.id);
-  return withSession(adventurer, session.token, session.expiresAt);
+  const adventurer = await db.prepare(`SELECT * FROM adventurers WHERE id = ?`).get(row.adventurer_id);
+  const session = await createSession(adventurer.id);
+  return withSession(req, adventurer, session.token, session.expiresAt);
 }
 
-export async function handleApi(req, res, pathname) {
+export async function dispatchApi(req, pathname) {
   try {
     if (req.method === 'POST' && pathname === '/api/adventurers') {
-      const result = await createAdventurer(req);
-      return sendJson(res, result.status, result.body, result.headers);
+      return await createAdventurer(req);
     }
     if (req.method === 'POST' && pathname === '/api/login') {
-      const result = await login(req);
-      return sendJson(res, result.status, result.body, result.headers);
+      return await login(req);
     }
     if (req.method === 'GET' && pathname === '/api/me') {
-      const result = me(req);
-      return sendJson(res, result.status, result.body);
+      return await me(req);
     }
     if (req.method === 'POST' && pathname === '/api/logout') {
-      const result = logout(req);
-      return sendJson(res, result.status, result.body, result.headers);
+      return await logout(req);
     }
     if (req.method === 'GET' && pathname === '/api/guild/state') {
-      const result = guildState(req);
-      return sendJson(res, result.status, result.body);
+      return await guildState(req);
     }
     if (req.method === 'POST' && pathname === '/api/guild/intro-complete') {
-      const result = completeGuildIntro(req);
-      return sendJson(res, result.status, result.body);
+      return await completeGuildIntro(req);
     }
     if (req.method === 'POST' && pathname === '/api/attempts') {
-      const result = await submitAttemptRoute(req);
-      return sendJson(res, result.status, result.body);
+      return await submitAttemptRoute(req);
     }
     if (req.method === 'POST' && pathname === '/api/attempts/claim') {
-      const result = await claimAttemptsRoute(req);
-      return sendJson(res, result.status, result.body);
+      return await claimAttemptsRoute(req);
     }
     if (req.method === 'GET' && pathname === '/api/stats/profile') {
-      const result = statsProfileRoute(req);
-      return sendJson(res, result.status, result.body);
+      return await statsProfileRoute(req);
     }
     if (req.method === 'GET' && pathname === '/api/stats/history') {
-      const result = statsHistoryRoute(req);
-      return sendJson(res, result.status, result.body);
+      return await statsHistoryRoute(req);
     }
     if (req.method === 'POST' && pathname === '/api/runs/complete') {
-      const result = await completeRun(req);
-      return sendJson(res, result.status, result.body);
+      return await completeRun(req);
     }
     if (req.method === 'POST' && pathname === '/api/runs/hard-clear') {
-      const result = await hardClear(req);
-      return sendJson(res, result.status, result.body);
+      return await hardClear(req);
     }
     if (req.method === 'POST' && pathname === '/api/inventory/equip') {
-      const result = await equipItem(req);
-      return sendJson(res, result.status, result.body);
+      return await equipItem(req);
     }
     if (req.method === 'POST' && pathname === '/api/shop/buy') {
-      const result = await buyItem(req);
-      return sendJson(res, result.status, result.body);
+      return await buyItem(req);
     }
     if (req.method === 'POST' && pathname === '/api/shop/sell') {
-      const result = await sellItem(req);
-      return sendJson(res, result.status, result.body);
+      return await sellItem(req);
     }
     if (req.method === 'POST' && pathname === '/api/potions/consume') {
-      const result = await consumePotion(req);
-      return sendJson(res, result.status, result.body);
+      return await consumePotion(req);
     }
     if (req.method === 'GET' && pathname === '/api/adventures') {
-      const result = listAdventures(req);
-      return sendJson(res, result.status, result.body);
+      return await listAdventures(req);
     }
     if (req.method === 'POST' && pathname === '/api/recovery/email') {
-      const result = await setRecoveryEmail(req);
-      return sendJson(res, result.status, result.body);
+      return await setRecoveryEmail(req);
     }
     if (req.method === 'POST' && pathname === '/api/recovery/verify') {
-      const result = await verifyRecoveryEmail(req);
-      return sendJson(res, result.status, result.body, result.headers);
+      return await verifyRecoveryEmail(req);
     }
     if (req.method === 'POST' && pathname === '/api/recovery/forgot') {
-      const result = await forgotPasscode(req);
-      return sendJson(res, result.status, result.body);
+      return await forgotPasscode(req);
     }
     if (req.method === 'POST' && pathname === '/api/recovery/reset') {
-      const result = await resetPasscode(req);
-      return sendJson(res, result.status, result.body, result.headers);
+      return await resetPasscode(req);
     }
-    return sendError(res, 404, 'Not found.');
+    return { status: 404, body: { error: 'Not found.' } };
   } catch (err) {
     const status = err.status ?? 500;
     if (status >= 500) console.error(err);
-    return sendError(res, status, err.message || 'Server error.');
+    return { status, body: { error: err.message || 'Server error.' } };
   }
+}
+
+export async function handleApi(req, res, pathname) {
+  const result = await dispatchApi(req, pathname);
+  if (result.status >= 400 && result.body?.error && !result.headers) {
+    return sendError(res, result.status, result.body.error);
+  }
+  return sendJson(res, result.status, result.body, result.headers);
 }

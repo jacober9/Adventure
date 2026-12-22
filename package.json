@@ -9,7 +9,10 @@
     "dev:server": "node server/src/index.js",
     "build": "vite build",
     "preview": "vite preview",
-    "server": "node server/src/index.js"
+    "server": "node server/src/index.js",
+    "d1:setup": "node scripts/setup-d1.mjs",
+    "d1:schema:local": "wrangler d1 execute witch-adventure --local --file=./server/schema.sql",
+    "deploy": "npm run build && wrangler deploy"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",

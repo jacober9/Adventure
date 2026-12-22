@@ -4,3 +4,5 @@ data
 *.sqlite
 *.sqlite-journal
 .env
+.wrangler
+.dev.vars

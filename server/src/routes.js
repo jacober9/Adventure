@@ -3,6 +3,8 @@ import {
   ITEM_BY_ID,
   QUEST_BY_ID,
   RANK_EXAMS,
+  computePracticeGold,
+  getMissingQuestRequirements,
   isDifficultyUnlocked,
   nextRankOf,
   rankIndex,
@@ -445,8 +447,13 @@ async function completeQuest(
   runXp,
   metrics,
   bonusDrops = [],
+  goldOverride = null,
 ) {
   const xpAward = Math.max(reward.xp, runXp);
+  const goldAward =
+    typeof goldOverride === 'number' && Number.isFinite(goldOverride)
+      ? Math.max(0, Math.round(goldOverride))
+      : reward.gold;
   const setHard = questId === 'witch' && difficulty === 'hard';
 
   await db
@@ -458,7 +465,7 @@ async function completeQuest(
            hard_cleared_at = CASE WHEN ? THEN COALESCE(hard_cleared_at, datetime('now')) ELSE hard_cleared_at END
        WHERE id = ?`,
     )
-    .run(xpAward, reward.gold, reward.guildPoints, setHard ? 1 : 0, adventurerId);
+    .run(xpAward, goldAward, reward.guildPoints, setHard ? 1 : 0, adventurerId);
 
   await db
     .prepare(
@@ -480,7 +487,7 @@ async function completeQuest(
 
   return {
     xp: xpAward,
-    gold: reward.gold,
+    gold: goldAward,
     guildPoints: reward.guildPoints,
     drops,
     promotedTo: null,
@@ -528,8 +535,29 @@ async function completeRun(req) {
     };
   }
 
+  if (Array.isArray(quest.requiredCategories) && quest.requiredCategories.length > 0) {
+    const ownedRows = await db
+      .prepare(`SELECT item_id, quantity FROM inventory WHERE adventurer_id = ? AND quantity > 0`)
+      .all(adventurer.id);
+    const missing = getMissingQuestRequirements(questId, ownedRows);
+    if (missing.length > 0) {
+      const neededText = missing.map((m) => m.label.toLowerCase()).join(' and ');
+      return {
+        status: 403,
+        body: { error: `Requires ${neededText} in your inventory to complete this contract.` },
+      };
+    }
+  }
+
   const reward = quest.rewards[difficulty];
   const runXp = Math.max(0, Math.min(5_000, Number.parseInt(body.xp, 10) || 0));
+  const goldOverride = quest.practiceStage
+    ? computePracticeGold(
+        reward.gold,
+        body.damageTaken,
+        Math.max(4, Math.min(5, Number(body.maxHearts) || 4)),
+      )
+    : null;
   const rewards = await completeQuest(
     adventurer.id,
     questId,
@@ -538,6 +566,7 @@ async function completeRun(req) {
     runXp,
     body.metrics,
     body.bonusDrops,
+    goldOverride,
   );
 
   return {

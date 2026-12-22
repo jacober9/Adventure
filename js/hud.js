@@ -40,14 +40,23 @@ shieldBadge.hidden = true;
 
 heartsRow.append(heartsEl, shieldBadge);
 
-const xpEl = document.createElement('div');
+const statsRow = document.createElement('div');
+statsRow.className = 'hud-stats-row';
+
+const xpEl = document.createElement('span');
 xpEl.className = 'hud-xp';
+
+const goldEl = document.createElement('span');
+goldEl.className = 'hud-gold';
+goldEl.hidden = true;
+
+statsRow.append(xpEl, goldEl);
 
 const potionsEl = document.createElement('div');
 potionsEl.className = 'hud-potions';
 potionsEl.hidden = true;
 
-root.append(examBadge, identity, heartsRow, xpEl, potionsEl);
+root.append(examBadge, identity, heartsRow, statsRow, potionsEl);
 
 let maxHearts = 0;
 let health = 0;
@@ -268,6 +277,17 @@ export function setName(name) {
 
 export function setXp(xp) {
   xpEl.innerHTML = `<b class="numerals">${xp}</b> XP`;
+}
+
+export function setGold(gold) {
+  if (gold === null || gold === undefined) {
+    goldEl.hidden = true;
+    goldEl.textContent = '';
+    return;
+  }
+  const safe = Math.max(0, Math.round(Number(gold) || 0));
+  goldEl.hidden = false;
+  goldEl.innerHTML = `<b class="numerals">${safe}</b>g`;
 }
 
 export function setExamMode(active) {

@@ -865,3 +865,76 @@
 @media (prefers-reduced-motion: reduce) {
   .mote { display: none; }
 }
+
+/* ---------- Live Millisecond Reaction Timer (Cliff & Strike) ---------- */
+
+.reaction-timer {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  padding: 0.34rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid rgba(138, 126, 106, 0.35);
+  background: rgba(14, 11, 9, 0.78);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+  font-family: var(--font-numbers);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+  transition: opacity 180ms var(--ease-smoke), border-color 180ms var(--ease-smoke),
+    box-shadow 180ms var(--ease-smoke);
+}
+
+.reaction-timer.is-idle {
+  opacity: 0;
+}
+
+.reaction-timer-value {
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--parchment);
+  letter-spacing: 0.03em;
+}
+
+.reaction-timer-cap {
+  font-size: 0.82rem;
+  color: var(--quiet);
+}
+
+.reaction-timer.is-running {
+  opacity: 1;
+  border-color: rgba(231, 220, 196, 0.52);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+.reaction-timer.is-good {
+  opacity: 1;
+  border-color: rgba(142, 232, 132, 0.62);
+  box-shadow: 0 0 18px rgba(109, 255, 92, 0.18);
+}
+
+.reaction-timer.is-good .reaction-timer-value {
+  color: #b7ffae;
+}
+
+.reaction-timer.is-missed {
+  opacity: 1;
+  border-color: rgba(212, 62, 76, 0.68);
+  box-shadow: 0 0 18px rgba(180, 32, 48, 0.22);
+}
+
+.reaction-timer.is-missed .reaction-timer-value {
+  color: #f08a92;
+}
+
+.cliff-timer {
+  top: calc(5% + 5.85rem);
+}
+
+.strike-timer {
+  bottom: 5.8rem;
+}

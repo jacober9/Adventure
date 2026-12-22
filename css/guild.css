@@ -765,6 +765,218 @@
   border: 1px solid rgba(138, 126, 106, 0.22);
 }
 
+/* ---------- Save the Princess Practice Accordion ---------- */
+
+.quest-practice-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-color: rgba(140, 211, 245, 0.38);
+  color: #bde4f8;
+}
+
+.quest-practice-toggle.is-open {
+  border-color: rgba(140, 211, 245, 0.78);
+  background: rgba(24, 52, 72, 0.58);
+  color: #e4f5ff;
+}
+
+.quest-practice-chevron {
+  display: inline-block;
+  font-size: 0.8rem;
+  transition: transform 180ms var(--ease-smoke);
+}
+
+.quest-practice-toggle.is-open .quest-practice-chevron {
+  transform: rotate(180deg);
+}
+
+.quest-practice-accordion {
+  margin-top: 0.85rem;
+  padding: 0.85rem 0.95rem;
+  background: rgba(14, 11, 9, 0.72);
+  border: 1px solid rgba(140, 211, 245, 0.28);
+  animation: scene-in 200ms var(--ease-smoke) both;
+}
+
+.quest-practice-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.quest-practice-diffs {
+  display: inline-flex;
+  border: 1px solid rgba(138, 126, 106, 0.35);
+  background: rgba(20, 15, 11, 0.72);
+}
+
+.quest-practice-diff-btn {
+  padding: 0.28rem 0.72rem;
+  border: 0;
+  border-right: 1px solid rgba(138, 126, 106, 0.25);
+  background: transparent;
+  color: var(--quiet);
+  font-size: 0.8rem;
+}
+
+.quest-practice-diff-btn:last-child {
+  border-right: 0;
+}
+
+.quest-practice-diff-btn.is-selected {
+  background: rgba(112, 82, 34, 0.55);
+  color: var(--spirit);
+}
+
+.quest-practice-list {
+  display: grid;
+  gap: 0.38rem;
+}
+
+.quest-practice-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.48rem 0.72rem;
+  border: 1px solid rgba(138, 126, 106, 0.22);
+  background: rgba(28, 22, 17, 0.68);
+  color: var(--parchment);
+  text-align: left;
+  font-size: 0.88rem;
+  transition: border-color 140ms var(--ease-smoke), background 140ms var(--ease-smoke);
+}
+
+.quest-practice-row:hover,
+.quest-practice-row:focus-visible {
+  border-color: rgba(231, 220, 196, 0.5);
+  background: rgba(42, 33, 25, 0.8);
+}
+
+.quest-practice-row.is-selected {
+  border-color: var(--spirit);
+  background: rgba(96, 70, 30, 0.46);
+  color: var(--spirit);
+}
+
+.quest-practice-num {
+  width: 1.3rem;
+  flex-shrink: 0;
+  text-align: center;
+  color: var(--quiet);
+  font-size: 0.8rem;
+}
+
+.quest-practice-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.quest-practice-meta {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+}
+
+.quest-practice-clear {
+  color: #8ee884;
+  font-weight: 600;
+}
+
+.quest-practice-footer {
+  margin-top: 0.8rem;
+  padding-top: 0.72rem;
+  border-top: 1px solid rgba(138, 126, 106, 0.22);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* ---------- Practice Stage Outcome Popup ---------- */
+
+.practice-popup-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(10, 8, 7, 0.84);
+  backdrop-filter: blur(4px);
+  animation: scene-in 240ms var(--ease-smoke) both;
+}
+
+.practice-popup-card {
+  width: min(28rem, 92vw);
+  padding: 1.9rem 1.8rem 1.65rem;
+  text-align: center;
+  background: linear-gradient(180deg, #211913 0%, #14100c 100%);
+  border: 1px solid rgba(164, 134, 82, 0.55);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+}
+
+.practice-popup-card.is-passed {
+  border-color: rgba(142, 232, 132, 0.52);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), 0 0 38px rgba(96, 200, 104, 0.14);
+}
+
+.practice-popup-card.is-failed {
+  border-color: rgba(188, 52, 68, 0.58);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), 0 0 38px rgba(160, 28, 44, 0.22);
+}
+
+.practice-popup-kicker {
+  margin: 0 0 0.45rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.16em;
+  color: var(--quiet);
+}
+
+.practice-popup-title {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 400;
+  color: var(--parchment);
+}
+
+.practice-popup-status {
+  margin: 0.6rem 0 0;
+  font-size: 1.05rem;
+  font-style: italic;
+}
+
+.practice-popup-card.is-passed .practice-popup-status {
+  color: #a8f09c;
+}
+
+.practice-popup-card.is-failed .practice-popup-status {
+  color: #f08a92;
+}
+
+.practice-popup-rewards {
+  margin: 0.65rem 0 0;
+  font-size: 0.88rem;
+}
+
+.practice-popup-actions {
+  margin-top: 1.45rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+html.input-touch .quest-practice-row,
+html.input-touch .quest-practice-diff-btn,
+html.input-touch .practice-popup-actions .gp-btn {
+  min-height: 44px;
+}
+
 /* ---------- Inventory Panel ---------- */
 
 .inv-slots {

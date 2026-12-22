@@ -249,4 +249,81 @@ export function flinch(node) {
   node.classList.add('is-flinch');
 }
 
+/**
+ * Live millisecond reaction stopwatch anchored inside a challenge arena.
+ * Starts on the exact paint frame a threat cues and freezes on player input/timeout.
+ */
+export function createReactionTimer(parent, lc, extraClass = '') {
+  const wrap = el('div', `reaction-timer is-idle${extraClass ? ` ${extraClass}` : ''}`);
+  wrap.setAttribute('aria-live', 'off');
+  const valueEl = el('span', 'reaction-timer-value');
+  const capEl = el('span', 'reaction-timer-cap');
+  wrap.append(valueEl, capEl);
+  parent.append(wrap);
+
+  let rafId = null;
+  let running = false;
+  let startedAt = 0;
+  let capMs = 0;
+
+  const stopLoop = () => {
+    running = false;
+    if (rafId !== null) {
+      lc.cancelFrame(rafId);
+      rafId = null;
+    }
+  };
+
+  const paint = () => {
+    if (!running || lc.disposed) return;
+    const elapsed = Math.max(0, Math.round(performance.now() - startedAt));
+    valueEl.textContent = `${elapsed} ms`;
+    rafId = lc.frame(paint);
+  };
+
+  return {
+    start(now, windowMs) {
+      stopLoop();
+      startedAt = now;
+      capMs = Math.round(windowMs);
+      running = true;
+      wrap.classList.remove('is-idle', 'is-good', 'is-missed');
+      wrap.classList.add('is-running');
+      valueEl.textContent = '0 ms';
+      capEl.textContent = `/ ${capMs} ms`;
+      rafId = lc.frame(paint);
+    },
+    stop(elapsedMs, status, detail = '') {
+      stopLoop();
+      wrap.classList.remove('is-running', 'is-idle', 'is-good', 'is-missed');
+      wrap.classList.add(status === 'hit' ? 'is-good' : 'is-missed');
+      if (status === 'early') {
+        valueEl.textContent = 'Too early';
+        capEl.textContent = '';
+        return;
+      }
+      const rounded = Math.max(0, Math.round(Number(elapsedMs) || 0));
+      if (detail === 'timeout') {
+        valueEl.textContent = `> ${rounded} ms`;
+        capEl.textContent = `/ ${capMs} ms`;
+        return;
+      }
+      if (detail === 'wrong') {
+        valueEl.textContent = `${rounded} ms`;
+        capEl.textContent = '· wrong key';
+        return;
+      }
+      valueEl.textContent = `${rounded} ms`;
+      capEl.textContent = capMs > 0 ? `/ ${capMs} ms` : '';
+    },
+    clear() {
+      stopLoop();
+      wrap.classList.remove('is-running', 'is-good', 'is-missed');
+      wrap.classList.add('is-idle');
+      valueEl.textContent = '';
+      capEl.textContent = '';
+    },
+  };
+}
+
 export { el };

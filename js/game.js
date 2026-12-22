@@ -4,7 +4,7 @@
 // `kind` ('story' | 'challenge' | 'hub') and `hud` (false to hide the HUD). Modules live in
 // js/scenes/<id>.js. A scene id with no module gets a placeholder.
 
-import { ITEM_BY_ID, QUEST_BY_ID, RANK_EXAMS } from '../shared/catalog.js';
+import { ITEM_BY_ID, QUEST_BY_ID, RANK_EXAMS, getMissingQuestRequirements } from '../shared/catalog.js';
 import {
   completeRun as completeRunApi,
   consumePotion as consumePotionApi,
@@ -32,6 +32,7 @@ import { RunRecorder, clearCheckpoint, readCheckpoint } from './telemetry/run-re
 import {
   bindIdentityMenu,
   setExamMode,
+  setGold,
   setHearts,
   setHudMode,
   setName,
@@ -85,6 +86,7 @@ const state = {
   health: resolveDifficulty('normal', 'keyboard').hearts,
   runXp: 0, // earned in this run; death clears it
   baseXp: 0, // saved with the adventurer, set after login
+  gold: 0, // gold held by the signed-in adventurer
   name: 'You',
   sceneId: null,
   /** After a normal clear, the registration opens in create mode until signup finishes. */
@@ -95,6 +97,7 @@ const state = {
   guild: null,
   runMetrics: createEmptyMetrics(),
   bonusDrops: [],
+  damageTaken: 0,
   lastRunResult: null,
 };
 
@@ -103,6 +106,130 @@ let recoveryIntent = null;
 
 /** Active scene focus potion callback (e.g. extend countdown on gather/maze). */
 let focusListeners = [];
+
+/** Active practice stage outcome popup state. */
+let practicePopupEl = null;
+let practicePopupAbort = null;
+
+function isPracticeQuest() {
+  return Boolean(QUEST_BY_ID[state.questId]?.practiceStage);
+}
+
+function closePracticePopup() {
+  practicePopupAbort?.abort();
+  practicePopupAbort = null;
+  practicePopupEl?.remove();
+  practicePopupEl = null;
+}
+
+function showPracticeOutcomePopup({
+  outcome,
+  questId,
+  questTitle,
+  difficultyName,
+  rewards,
+  damageTaken = 0,
+  baseGold = 0,
+}) {
+  closePracticePopup();
+  unmountCurrent();
+
+  const passed = outcome === 'passed';
+  const diffLabel = difficultyName
+    ? `${difficultyName.charAt(0).toUpperCase()}${difficultyName.slice(1)}`
+    : 'Normal';
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'practice-popup-backdrop';
+  backdrop.setAttribute('role', 'dialog');
+  backdrop.setAttribute('aria-modal', 'true');
+  backdrop.setAttribute('aria-label', `${questTitle} ${passed ? 'Cleared' : 'Failed'}`);
+
+  const card = document.createElement('div');
+  card.className = `practice-popup-card ${passed ? 'is-passed' : 'is-failed'}`;
+
+  const kicker = document.createElement('p');
+  kicker.className = 'practice-popup-kicker small-caps';
+  kicker.textContent = `${diffLabel} · Practice Stage`;
+
+  const heading = document.createElement('h2');
+  heading.className = 'practice-popup-title';
+  heading.textContent = questTitle;
+
+  const statusLine = document.createElement('p');
+  statusLine.className = 'practice-popup-status';
+  statusLine.textContent = passed ? 'Stage Cleared' : 'Stage Failed';
+
+  card.append(kicker, heading, statusLine);
+
+  if (passed && rewards) {
+    const reduced = damageTaken > 0 && rewards.gold < baseGold;
+    const goldText =
+      rewards.gold > 0
+        ? `<span class="gp-gold">+${rewards.gold}g</span>${reduced ? ' (reduced by damage)' : ''}`
+        : `<span>0g</span>${reduced ? ' (reduced by damage)' : ''}`;
+    const rewardLine = document.createElement('p');
+    rewardLine.className = 'practice-popup-rewards quiet';
+    rewardLine.innerHTML = `${goldText} · <b class="numerals">+${rewards.guildPoints}</b> Guild Pts · <b class="numerals">+${rewards.xp}</b> XP`;
+    card.append(rewardLine);
+  } else if (!passed) {
+    const rewardLine = document.createElement('p');
+    rewardLine.className = 'practice-popup-rewards quiet';
+    rewardLine.textContent = 'No reward earned.';
+    card.append(rewardLine);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'practice-popup-actions';
+
+  const retryBtn = document.createElement('button');
+  retryBtn.type = 'button';
+  retryBtn.className = 'gp-btn gp-btn-primary';
+  retryBtn.textContent = 'Try Again';
+
+  const guildBtn = document.createElement('button');
+  guildBtn.type = 'button';
+  guildBtn.className = 'gp-btn';
+  guildBtn.textContent = 'Return to Guild';
+
+  const onRetry = () => {
+    closePracticePopup();
+    startQuest({ questId, difficultyName });
+  };
+  const onReturn = () => {
+    closePracticePopup();
+    go('guild');
+  };
+
+  retryBtn.addEventListener('click', onRetry);
+  guildBtn.addEventListener('click', onReturn);
+
+  actions.append(retryBtn, guildBtn);
+  card.append(actions);
+  backdrop.append(card);
+  stageEl?.append(backdrop);
+  practicePopupEl = backdrop;
+
+  const local = new AbortController();
+  practicePopupAbort = local;
+  const armedAt = performance.now() + 350;
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.repeat || performance.now() < armedAt) return;
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        onRetry();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        onReturn();
+      }
+    },
+    { signal: local.signal },
+  );
+
+  retryBtn.focus({ preventScroll: true });
+}
 
 /** Active RunRecorder capturing immutable per-stage telemetry across the current run. */
 let activeRecorder = null;
@@ -204,6 +331,7 @@ function save() {
         isRankExam: state.isRankExam,
         targetRank: state.targetRank,
         runMetrics: state.runMetrics,
+        damageTaken: state.damageTaken,
         pendingSignup: state.pendingSignup,
       }),
     );
@@ -235,6 +363,7 @@ function load() {
       isRankExam: Boolean(saved.isRankExam),
       targetRank: typeof saved.targetRank === 'string' ? saved.targetRank : null,
       runMetrics: normalizeMetrics(saved.runMetrics),
+      damageTaken: Math.max(0, Number(saved.damageTaken) || 0),
       pendingSignup: Boolean(saved.pendingSignup),
     };
   } catch {
@@ -271,6 +400,7 @@ function syncHud() {
   setName(state.name);
   setHearts(state.health, maxHealth());
   setXp(state.baseXp + state.runXp);
+  setGold(state.name !== 'You' ? state.gold : null);
   setExamMode(state.isRankExam);
   setShieldCharges(state.shieldCharges);
   setPotions(ownedPotions(), (itemId) => usePotion(itemId));
@@ -307,6 +437,7 @@ function clearLocalAdventurer() {
   state.name = 'You';
   state.baseXp = 0;
   state.runXp = 0;
+  state.gold = 0;
   state.hardCleared = false;
   state.recoveryEmail = null;
   state.recoveryEmailVerified = false;
@@ -320,12 +451,14 @@ function clearLocalAdventurer() {
   state.stageFocusBonusMs = 0;
   state.runMetrics = createEmptyMetrics();
   state.bonusDrops = [];
+  state.damageTaken = 0;
   state.lastRunResult = null;
   syncHud();
 }
 
 /** Leave the signed-in adventurer and return to the landing. */
 export async function abandonAdventurer() {
+  closePracticePopup();
   await sealAndRecordRun('abandoned', null);
   try {
     await logoutApi();
@@ -497,6 +630,53 @@ async function finishOrAdvance(id) {
   // Seal & record the completed run attempt (guest -> witch_attempts, authed -> POST /api/attempts).
   await sealAndRecordRun('passed', null);
 
+  if (isPracticeQuest()) {
+    const practiceQuestId = state.questId;
+    const practiceDiff = state.difficultyName;
+    const questDef = QUEST_BY_ID[practiceQuestId];
+    const questTitle = questDef?.title ?? 'Practice Stage';
+    const baseGold = questDef?.rewards?.[practiceDiff]?.gold ?? 0;
+    const damageTaken = state.damageTaken;
+    const summary = computeCognitiveSummary(state.runMetrics);
+    let rewards = null;
+    if (state.name !== 'You') {
+      try {
+        const result = await completeRunApi({
+          questId: practiceQuestId,
+          difficulty: practiceDiff,
+          xp: state.runXp,
+          metrics: summary,
+          bonusDrops: state.bonusDrops,
+          damageTaken,
+          maxHearts: maxHealth(),
+          isRankExam: false,
+          targetRank: null,
+        });
+        if (result?.guild) setGuildState(result.guild);
+        rewards = result?.rewards ?? null;
+      } catch {
+        rewards = null;
+      }
+    }
+    state.isRankExam = false;
+    state.targetRank = null;
+    state.shieldCharges = 0;
+    state.stageFocusBonusMs = 0;
+    state.bonusDrops = [];
+    state.damageTaken = 0;
+    clearSavedRun();
+    showPracticeOutcomePopup({
+      outcome: 'passed',
+      questId: practiceQuestId,
+      questTitle,
+      difficultyName: practiceDiff,
+      rewards,
+      damageTaken,
+      baseGold,
+    });
+    return;
+  }
+
   if (state.name === 'You') {
     // Registration is earned only by clearing Save the Princess on medium (normal).
     if (state.questId === 'witch' && !state.isRankExam && state.difficultyName === 'normal') {
@@ -562,6 +742,7 @@ async function finishOrAdvance(id) {
   state.shieldCharges = 0;
   state.stageFocusBonusMs = 0;
   state.bonusDrops = [];
+  state.damageTaken = 0;
   clearSavedRun();
   return go('quest-result');
 }
@@ -600,6 +781,9 @@ function damage(amount, { defer = false } = {}) {
 
   const scale = config().damageScale ?? 1;
   const scaled = Math.round(amount * scale * 100) / 100;
+  if (scaled > 0) {
+    state.damageTaken = Math.round((state.damageTaken + scaled) * 100) / 100;
+  }
   const nextHealth = state.health - scaled;
   state.health = nextHealth <= 0.001 ? 0 : Math.round(nextHealth * 100) / 100;
   setHearts(state.health, maxHealth());
@@ -616,11 +800,33 @@ function die() {
     activeRecorder.endStage(false, { hearts_remaining: 0, died: true });
   }
   sealAndRecordRun('died', state.sceneId);
+  if (isPracticeQuest()) {
+    const practiceQuestId = state.questId;
+    const practiceDiff = state.difficultyName;
+    const questTitle = QUEST_BY_ID[practiceQuestId]?.title ?? 'Practice Stage';
+    state.shieldCharges = 0;
+    state.stageFocusBonusMs = 0;
+    state.runXp = 0;
+    state.runMetrics = createEmptyMetrics();
+    state.bonusDrops = [];
+    state.damageTaken = 0;
+    state.health = maxHealth();
+    clearSavedRun();
+    showPracticeOutcomePopup({
+      outcome: 'failed',
+      questId: practiceQuestId,
+      questTitle,
+      difficultyName: practiceDiff,
+      rewards: null,
+    });
+    return;
+  }
   state.shieldCharges = 0;
   state.stageFocusBonusMs = 0;
   state.runXp = 0;
   state.runMetrics = createEmptyMetrics();
   state.bonusDrops = [];
+  state.damageTaken = 0;
   const returnScene = state.questScenes.includes('cliff') ? DEATH_SCENE : state.questScenes[0] || DEATH_SCENE;
   state.health = maxHealth();
   clearSavedRun();
@@ -665,6 +871,7 @@ async function enter(id) {
 /** Change scene behind the smoke. */
 export function go(id) {
   if (!SCENE_ORDER.includes(id)) throw new Error(`Unknown scene: ${id}`);
+  closePracticePopup();
   closeIdentifyModal();
   generation += 1; // old context is dead from this moment
   let release;
@@ -686,6 +893,7 @@ export function startRun(difficultyName = 'normal', sceneId = DEATH_SCENE) {
   state.difficultyName = difficulty[difficultyName] ? difficultyName : 'normal';
   state.runMetrics = createEmptyMetrics();
   state.bonusDrops = [];
+  state.damageTaken = 0;
   state.health = maxHealth();
   state.runXp = 0;
   resetRecorder();
@@ -705,6 +913,12 @@ export function startQuest({ questId, difficultyName = 'normal', isRankExam = fa
   } else {
     const quest = QUEST_BY_ID[questId];
     if (!quest) throw new Error(`Unknown quest: ${questId}`);
+    if (
+      state.guild?.inventory &&
+      getMissingQuestRequirements(quest.id, state.guild.inventory).length > 0
+    ) {
+      return;
+    }
     state.questId = quest.id;
     state.questScenes = [...quest.scenes];
     state.difficultyName = difficulty[difficultyName] ? difficultyName : 'normal';
@@ -716,6 +930,7 @@ export function startQuest({ questId, difficultyName = 'normal', isRankExam = fa
   state.stageFocusBonusMs = 0;
   state.runMetrics = createEmptyMetrics();
   state.bonusDrops = [];
+  state.damageTaken = 0;
   state.health = maxHealth();
   state.runXp = 0;
   state.lastRunResult = null;
@@ -727,12 +942,14 @@ export function startQuest({ questId, difficultyName = 'normal', isRankExam = fa
 export function setAdventurer({
   name,
   xp = 0,
+  gold = 0,
   hardCleared = false,
   recoveryEmail = null,
   recoveryEmailVerified = false,
 }) {
   state.name = name;
   state.baseXp = xp;
+  state.gold = Math.max(0, Number(gold) || 0);
   state.runXp = 0;
   state.hardCleared = Boolean(hardCleared);
   state.recoveryEmail = recoveryEmail || null;
@@ -798,6 +1015,7 @@ export async function boot() {
     state.isRankExam = saved.isRankExam;
     state.targetRank = saved.targetRank;
     state.runMetrics = saved.runMetrics;
+    state.damageTaken = saved.damageTaken;
     state.pendingSignup = saved.pendingSignup;
     const hearts = maxHealth();
     state.health = Math.min(hearts, Math.max(0.01, saved.health || hearts));

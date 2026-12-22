@@ -64,7 +64,9 @@ export function openInventoryPanel(root, lc, { guild: initialGuild, onGuildChang
     }
     modal.body.append(slotsGrid, feedback);
 
-    const gear = inventory.filter((i) => ['weapon', 'armor', 'enchantment'].includes(i.category));
+    const gear = inventory.filter((i) =>
+      ['weapon', 'shield', 'armor', 'enchantment'].includes(i.category),
+    );
     const potions = inventory.filter((i) => i.category === 'potion');
     const materials = inventory.filter((i) => i.category === 'material');
     const relics = inventory.filter((i) => i.category === 'relic');
@@ -81,12 +83,17 @@ export function openInventoryPanel(root, lc, { guild: initialGuild, onGuildChang
         const row = el('div', 'inv-row');
         const meta = el('div', 'inv-row-meta');
         meta.innerHTML = `<div class="inv-row-name">${item.name} <span class="gp-badge small-caps">${item.category}</span></div><div class="inv-row-effect">${item.effectSummary}</div><p class="inv-row-desc">${item.description}</p>`;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `gp-btn${isEquipped ? ' gp-btn-quiet' : ' gp-btn-primary'}`;
-        btn.textContent = isEquipped ? 'Equipped' : 'Equip';
-        btn.addEventListener('click', () => toggleEquip(item.category, isEquipped ? null : item.id));
-        row.append(meta, btn);
+        if (item.category === 'shield') {
+          const carried = el('span', 'gp-badge small-caps', 'Carried');
+          row.append(meta, carried);
+        } else {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `gp-btn${isEquipped ? ' gp-btn-quiet' : ' gp-btn-primary'}`;
+          btn.textContent = isEquipped ? 'Equipped' : 'Equip';
+          btn.addEventListener('click', () => toggleEquip(item.category, isEquipped ? null : item.id));
+          row.append(meta, btn);
+        }
         list.append(row);
       }
       gearSection.append(list);

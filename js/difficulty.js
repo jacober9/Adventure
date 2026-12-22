@@ -59,7 +59,7 @@ const NORMAL_KEYBOARD = {
 };
 
 const HARD_KEYBOARD = {
-  hearts: 1,
+  hearts: 4,
   cliff: { windows: [280, 240, 200, 170, 145, 130, 120] },
   fall: {
     startSpeed: 110,
@@ -97,7 +97,7 @@ const NIGHTMARE_REGAIN_PAIRS = [
 const NIGHTMARE_STRIKE_WINDOWS = [290, 265, 240, 220, 205, 190];
 
 const NIGHTMARE_KEYBOARD = {
-  hearts: 1,
+  hearts: 4,
   cliff: { windows: [230, 200, 175, 155, 140, 125, 115, 105] },
   fall: {
     startSpeed: 120,

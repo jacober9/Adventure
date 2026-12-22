@@ -700,6 +700,14 @@ html.input-touch .regain-choice:active:not(.is-found):not(.is-wrong) {
 
 /* ---------- Kill the Witch (Strike) ---------- */
 
+html.input-touch .cliff-timer {
+  top: calc(4.75rem + var(--touch-safe-top));
+}
+
+html.input-touch .strike-timer {
+  bottom: calc(5.2rem + var(--touch-safe-bottom));
+}
+
 html.input-touch .strike-pips {
   bottom: calc(2.4rem + var(--touch-safe-bottom));
 }
@@ -745,6 +753,11 @@ html.input-touch .ledger-input {
   html.input-touch .cliff-gunman {
     bottom: calc(3.6rem + var(--touch-band) + var(--touch-safe-bottom));
     font-size: 0.85rem;
+  }
+
+  html.input-touch .cliff-timer {
+    top: calc(3.85rem + var(--touch-safe-top));
+    padding: 0.22rem 0.7rem;
   }
 
   html.input-touch .gunman {

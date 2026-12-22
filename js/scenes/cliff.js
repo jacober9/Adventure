@@ -1,5 +1,5 @@
 import { cliff as cliffCopy } from '../copy.js';
-import { createLifecycle, el, failWith, readPages } from '../scene-kit.js';
+import { createLifecycle, createReactionTimer, el, failWith, readPages } from '../scene-kit.js';
 import { pick, randInt } from '../util.js';
 import { playGunshot } from '../audio.js';
 import { createGunman } from '../gunman-figure.js';
@@ -50,6 +50,7 @@ async function run(root, ctx, copy) {
   // The shadow of the gunman stands behind everything else; his flash comes from his raised arm.
   const gunman = createGunman(lc);
   arena.prepend(gunman.root);
+  const reactionTimer = createReactionTimer(arena, lc, 'cliff-timer');
   arena.append(el('p', 'cliff-gunman', copy.gunman));
   root.append(arena);
 
@@ -124,10 +125,11 @@ async function run(root, ctx, copy) {
       let startedAt = 0;
       let alarm = null;
 
-      const settle = (outcome) => {
+      const settle = (outcome, elapsedMs = null, detail = '') => {
         if (!active) return;
         active = null;
         lc.clearTimeout(alarm);
+        reactionTimer.stop(elapsedMs, outcome === 'dodged' ? 'hit' : 'missed', detail);
         box.classList.remove('is-lit');
         const mark = outcome === 'dodged' ? 'is-dodged' : 'is-hit';
         box.classList.add(mark);
@@ -137,16 +139,18 @@ async function run(root, ctx, copy) {
 
       // Start the clock on the frame where the box actually lights.
       lc.frame(() => {
+        const effectiveWindow = windowMs + (ctx.focusBonusMs || 0);
         box.classList.add('is-lit');
         muzzleFlash();
         startedAt = performance.now();
+        reactionTimer.start(startedAt, effectiveWindow);
         targetWindows.push(windowMs);
         totalShots += 1;
         active = {
           press: (key, now) => {
             const elapsed = now - startedAt;
-            const effectiveWindow = windowMs + (ctx.focusBonusMs || 0);
-            const outcome = key === KEY_FOR[direction] && elapsed <= effectiveWindow ? 'dodged' : 'missed';
+            const wrongKey = key !== KEY_FOR[direction];
+            const outcome = !wrongKey && elapsed <= effectiveWindow ? 'dodged' : 'missed';
             if (outcome === 'dodged') {
               correctDirectionCount += 1;
               reactionTimes.push(Math.round(elapsed));
@@ -167,7 +171,7 @@ async function run(root, ctx, copy) {
               reactionMs: outcome === 'dodged' ? elapsed : undefined,
               windowMs: windowMs,
             });
-            settle(outcome);
+            settle(outcome, elapsed, wrongKey ? 'wrong' : '');
           },
         };
         alarm = lc.timeout(() => {
@@ -180,8 +184,8 @@ async function run(root, ctx, copy) {
             early_input: false,
           });
           ctx.recordMetric?.('cliff', { inc_attempts: 1, windowMs });
-          settle('missed');
-        }, windowMs + (ctx.focusBonusMs || 0));
+          settle('missed', effectiveWindow, 'timeout');
+        }, effectiveWindow);
       });
     });
   }

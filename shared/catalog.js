@@ -259,7 +259,33 @@ export const ITEMS = [
     effectSummary: 'Sells for 16g',
   },
 
-  // ---- Weapons (Blacksmith — reduce mini-game cycle counts) ----
+  // ---- Weapons & Shields (Blacksmith) ----
+  {
+    id: 'simple_sword',
+    name: 'Simple Sword',
+    category: 'weapon',
+    shop: 'blacksmith',
+    minRank: 'F',
+    buyPrice: 100,
+    sellPrice: 50,
+    stackable: false,
+    description: 'A plain, reliable iron blade balanced for close-quarters cellar work.',
+    effect: { cycleReduction: 1 },
+    effectSummary: 'Standard sword · -1 cycle per hazard',
+  },
+  {
+    id: 'simple_shield',
+    name: 'Simple Shield',
+    category: 'shield',
+    shop: 'blacksmith',
+    minRank: 'F',
+    buyPrice: 100,
+    sellPrice: 50,
+    stackable: false,
+    description: 'An oak roundshield rimmed with iron, built to turn aside acid spit and stray claws.',
+    effect: {},
+    effectSummary: 'Required to block acid on shield contracts',
+  },
   {
     id: 'iron_shortsword',
     name: 'Iron Shortsword',
@@ -572,8 +598,9 @@ export const QUESTS = [
     title: 'Eliminate the Slimes',
     type: 'contract',
     minRank: 'F',
+    requiredCategories: ['weapon', 'shield'],
     blurb:
-      "Urgent — No squeamish types. Something's got into my cold cellar and it's chewing straight through a month's worth of salted pork and smoked sausage. Bring your boots and a sharp blade. Coin and whatever's left of the bastards are yours. — Garrick, Butcher of Bosmere",
+      "Urgent — No squeamish types. Something's got into my cold cellar and it's chewing straight through a month's worth of salted pork and smoked sausage. Bring your boots, a shield, and a sharp blade. Coin and whatever's left of the bastards are yours. — Garrick, Butcher of Bosmere",
     dynamicDropsNote: 'Salvage: up to 10 Slime Cores & 6 Slime Extract',
     scenes: ['slimes'],
     rewards: {
@@ -635,6 +662,73 @@ export const QUESTS = [
       },
     },
   },
+  // ---- Individual Save the Princess Stage Practice Quests ----
+  ...[
+    {
+      id: 'witch_stage_cliff',
+      title: 'Top of the Cliff',
+      scene: 'cliff',
+      stageStatHint: 'Reflexes',
+      blurb: 'Face the gunman on the cliff edge and practice your directional reaction dodges.',
+    },
+    {
+      id: 'witch_stage_fall',
+      title: 'Down the Cliff',
+      scene: 'fall',
+      stageStatHint: 'Agility',
+      blurb: 'Catch branches mid-fall to brake your descent right as the countdown nears zero.',
+    },
+    {
+      id: 'witch_stage_gather',
+      title: 'The Cave Entrance',
+      scene: 'gather',
+      stageStatHint: 'Perception',
+      blurb: 'Scan shifting numbers inside the encroaching miasma before time runs out.',
+    },
+    {
+      id: 'witch_stage_apparitions',
+      title: 'Inside the Cave',
+      scene: 'apparitions',
+      stageStatHint: 'Willpower',
+      blurb: 'Hold emerging words in memory through whispering apparitions and recall them in order.',
+    },
+    {
+      id: 'witch_stage_maze',
+      title: 'The Maze in the Cave Depths',
+      scene: 'maze',
+      stageStatHint: 'Focus',
+      blurb: 'Count word lengths rapidly under rising pressure in the dark corridors.',
+    },
+    {
+      id: 'witch_stage_regain',
+      title: 'Regain Your Body',
+      scene: 'regain',
+      stageStatHint: 'Willpower',
+      blurb: 'Memorize escalating word sets and pick them cleanly from the witch’s illusions.',
+    },
+    {
+      id: 'witch_stage_strike',
+      title: 'Kill the Witch',
+      scene: 'strike',
+      stageStatHint: 'Reflexes',
+      blurb: 'Wait out the altar feints and strike cleanly on each sudden red flash.',
+    },
+  ].map((s) => ({
+    id: s.id,
+    title: s.title,
+    type: 'practice',
+    parentQuestId: 'witch',
+    practiceStage: true,
+    stageStatHint: s.stageStatHint,
+    minRank: 'F',
+    blurb: s.blurb,
+    scenes: [s.scene],
+    rewards: {
+      normal: { xp: 15, gold: 5, guildPoints: 8, drops: [] },
+      hard: { xp: 28, gold: 10, guildPoints: 15, drops: [] },
+      nightmare: { xp: 45, gold: 15, guildPoints: 25, drops: [] },
+    },
+  })),
 ];
 
 export const QUEST_BY_ID = Object.fromEntries(QUESTS.map((quest) => [quest.id, quest]));
@@ -650,17 +744,63 @@ export function isDifficultyUnlocked(questId, difficulty, clearedSet, playerRank
   const quest = QUEST_BY_ID[questId];
   if (!quest) return false;
   if (rankIndex(playerRank) < rankIndex(quest.minRank)) return false;
+  if (quest.practiceStage) return DIFFICULTY_ORDER.includes(difficulty);
   if (difficulty === 'normal') return true;
   if (difficulty === 'hard') return clearedSet.has(`${questId}:normal`);
   if (difficulty === 'nightmare') return clearedSet.has(`${questId}:hard`);
   return false;
 }
 
+const CATEGORY_REQ_LABEL = {
+  weapon: 'a Sword',
+  shield: 'a Shield',
+  armor: 'Armor',
+  enchantment: 'an Enchantment',
+};
+
+/**
+ * Returns any required item categories missing from the player's inventory for a quest.
+ * Accepts rows shaped like `{ id, category, quantity }` or `{ item_id, quantity }`.
+ */
+export function getMissingQuestRequirements(questId, inventoryItems = []) {
+  const quest = QUEST_BY_ID[questId];
+  const reqs = quest?.requiredCategories;
+  if (!Array.isArray(reqs) || reqs.length === 0) return [];
+
+  const ownedCategories = new Set();
+  for (const entry of inventoryItems) {
+    if (!entry || (Number(entry.quantity) || 0) <= 0) continue;
+    const def = entry.category ? entry : ITEM_BY_ID[entry.item_id || entry.id];
+    if (def?.category) ownedCategories.add(def.category);
+  }
+
+  return reqs
+    .filter((category) => !ownedCategories.has(category))
+    .map((category) => ({
+      category,
+      label: CATEGORY_REQ_LABEL[category] || category,
+    }));
+}
+
+/**
+ * Scale individual practice stage gold down based on heart damage taken.
+ * Any damage taken strictly reduces the gold earned; full damage yields 0.
+ */
+export function computePracticeGold(baseGold, damageTaken = 0, maxHearts = 4) {
+  const base = Math.max(0, Math.round(Number(baseGold) || 0));
+  if (base === 0) return 0;
+  const dmg = Math.max(0, Number(damageTaken) || 0);
+  const maxH = Math.max(1, Number(maxHearts) || 4);
+  if (dmg <= 0) return base;
+  if (dmg >= maxH) return 0;
+  return Math.max(0, Math.min(base - 1, Math.round(base * (1 - dmg / maxH))));
+}
+
 export const SHOP_META = {
   blacksmith: {
     id: 'blacksmith',
     title: "Bram's Forge",
-    subtitle: 'Weapons & Armor',
+    subtitle: 'Weapons, Shields & Armor',
     greeting:
       'Keep your edge honest and your straps tight. Steel buys breathing room—except inside a Rank Trial.',
   },

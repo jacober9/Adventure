@@ -1337,33 +1337,59 @@ export function playSlimeSpit() {
   });
 }
 
-/** Crisp sidestep air-whoosh confirming a clean dodge. */
-export function playSlimeDodge() {
+/** Solid oak-and-iron shield thump + metallic clank + deflective acid sizzle. */
+export function playShieldBlock() {
   const a = getAudio();
   if (!a) return;
   resumeIfNeeded(a);
   const t = a.context.currentTime;
 
-  noiseBurst(a, {
-    start: t,
-    type: 'bandpass',
-    frequency: 950,
-    endFrequency: 2600,
-    peak: 0.26,
-    decay: 0.12,
-  });
+  // Heavy shield impact thump
+  boom(a, { start: t, from: 210, to: 68, sweep: 0.1, peak: 0.62, decay: 0.14 });
+
+  // Metallic rim clank
   const osc = a.context.createOscillator();
+  const overtone = a.context.createOscillator();
   const g = a.context.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(340, t);
-  osc.frequency.exponentialRampToValueAtTime(510, t + 0.08);
+  osc.type = 'triangle';
+  overtone.type = 'square';
+  osc.frequency.setValueAtTime(520, t);
+  osc.frequency.exponentialRampToValueAtTime(340, t + 0.085);
+  overtone.frequency.setValueAtTime(1180, t);
+  overtone.frequency.exponentialRampToValueAtTime(860, t + 0.06);
+
+  const bp = a.context.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 1150;
+  bp.Q.value = 2.6;
+
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.06, t + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
-  osc.connect(g);
+  g.gain.linearRampToValueAtTime(0.18, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+
+  osc.connect(bp);
+  overtone.connect(bp);
+  bp.connect(g);
   g.connect(a.master);
   osc.start(t);
-  osc.stop(t + 0.13);
+  overtone.start(t);
+  osc.stop(t + 0.16);
+  overtone.stop(t + 0.16);
+
+  // Brief acid sizzle sliding off the iron face
+  noiseBurst(a, {
+    start: t + 0.015,
+    type: 'highpass',
+    frequency: 3100,
+    endFrequency: 1800,
+    peak: 0.22,
+    decay: 0.14,
+  });
+}
+
+/** Backwards-compatible alias now routed to the shield block sound. */
+export function playSlimeDodge() {
+  playShieldBlock();
 }
 
 /** Brief sharp acid hiss and stinging contact on a half-heart graze. */

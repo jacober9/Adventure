@@ -4,6 +4,7 @@ import {
   QUESTS,
   RANK_BY_ID,
   RANK_EXAMS,
+  getMissingQuestRequirements,
   isDifficultyUnlocked,
   nextRankOf,
   rankIndex,
@@ -107,6 +108,8 @@ export async function buildGuildState(adventurerId) {
 
   const quests = QUESTS.map((quest) => {
     const rankUnlocked = rankIndex(currentRank) >= rankIndex(quest.minRank);
+    const missingRequirements = getMissingQuestRequirements(quest.id, inventory);
+    const gearUnlocked = missingRequirements.length === 0;
     const difficulties = {};
     for (const diff of DIFFICULTY_ORDER) {
       difficulties[diff] = {
@@ -118,6 +121,8 @@ export async function buildGuildState(adventurerId) {
     return {
       ...quest,
       rankUnlocked,
+      gearUnlocked,
+      missingRequirements,
       difficulties,
     };
   });

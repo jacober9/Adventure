@@ -1,5 +1,5 @@
 import { strike as strikeCopy } from '../copy.js';
-import { afterPaint, createLifecycle, el, failWith, readPages, showLine } from '../scene-kit.js';
+import { afterPaint, createLifecycle, createReactionTimer, el, failWith, readPages, showLine } from '../scene-kit.js';
 import { rand, randInt } from '../util.js';
 
 export const kind = 'challenge';
@@ -33,6 +33,7 @@ async function run(root, ctx, copy) {
 
   const arena = el('div', 'strike-arena');
   const flash = el('div', 'strike-flash');
+  const reactionTimer = createReactionTimer(arena, lc, 'strike-timer');
   const pips = el('div', 'strike-pips');
   const pipEls = cfg.windows.map(() => el('span', 'strike-pip'));
   pips.append(...pipEls);
@@ -72,6 +73,7 @@ async function run(root, ctx, copy) {
     ctx.telemetry?.noteInputDevice(ctx.inputMode === 'touch' ? 'touch' : 'mouse');
     if (phase === 'waiting') {
       earlyClicks += 1;
+      reactionTimer.stop(null, 'early');
       ctx.telemetry?.recordEvent({
         attack_index: attackIndex,
         window_ms: windowMs,
@@ -85,6 +87,7 @@ async function run(root, ctx, copy) {
       const elapsed = performance.now() - litAt;
       const effectiveWindow = windowMs + (ctx.focusBonusMs || 0);
       const late = elapsed > effectiveWindow;
+      reactionTimer.stop(elapsed, late ? 'missed' : 'hit');
       if (late) {
         missedFlashes += 1;
       } else {
@@ -130,11 +133,14 @@ async function run(root, ctx, copy) {
         // The clock starts on the frame where the red actually lands.
         afterPaint(lc, () => {
           if (!settle) return;
+          const effectiveWindow = windowMs + (ctx.focusBonusMs || 0);
           litAt = performance.now();
           phase = 'lit';
           flash.classList.add('is-on');
+          reactionTimer.start(litAt, effectiveWindow);
           alarm = lc.timeout(() => {
             missedFlashes += 1;
+            reactionTimer.stop(effectiveWindow, 'missed', 'timeout');
             ctx.telemetry?.recordEvent({
               attack_index: attackIndex,
               window_ms: windowMs,
@@ -144,7 +150,7 @@ async function run(root, ctx, copy) {
             });
             ctx.recordMetric?.('strike', { inc_attempts: 1, windowMs });
             settle?.('missed');
-          }, windowMs + (ctx.focusBonusMs || 0));
+          }, effectiveWindow);
         });
       };
 

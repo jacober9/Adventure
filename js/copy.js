@@ -350,18 +350,18 @@ export const guildDialogue = {
 };
 
 export function slimes(config, hearts, mode = 'keyboard') {
-  const dodgeRule =
+  const blockRule =
     mode === 'touch'
-      ? 'When an inner edge bar flashes violent <b>purple</b>, flick the bottom-right stick opposite it: <b>up</b> for acid at your feet (bottom), <b>down</b> for acid at your head (top), <b>left</b> for acid from the right, and <b>right</b> for acid from the left.'
-      : 'When an inner edge bar flashes violent <b>purple</b>, press the opposite key: <b>W</b> to jump a low spit (bottom bar), <b>Space</b> to duck a high spit (top bar), <b>A</b> to dodge right-side acid (right bar), and <b>D</b> to dodge left-side acid (left bar).';
+      ? 'When an inner edge bar flashes violent <b>purple</b>, flick the bottom-right stick <b>toward the flash</b> to raise your shield in that direction: <b>up</b> for top, <b>down</b> for bottom, <b>left</b> for left, and <b>right</b> for right.'
+      : 'When an inner edge bar flashes violent <b>purple</b>, press the matching key to raise your shield in that direction: <b>W</b> for top, <b>Space</b> (or <b>S</b>) for bottom, <b>A</b> for left, and <b>D</b> for right.';
   const attackRule =
     mode === 'touch'
-      ? `Tap a slime’s round core the instant it snaps from crimson to bright <b>green</b> (${config.greenWindowMs} ms window). Tap within ${config.intactMs} ms to salvage an <b>Intact Core</b>; within ${config.damagedMs} ms for a <b>Damaged Core</b>.`
-      : `Left-click a slime’s round core the instant it snaps from crimson to bright <b>green</b> (${config.greenWindowMs} ms window). Click within ${config.intactMs} ms to salvage an <b>Intact Core</b>; within ${config.damagedMs} ms for a <b>Damaged Core</b>.`;
+      ? `Tap a slime’s round core with your sword the instant it snaps from crimson to bright <b>green</b> (${config.greenWindowMs} ms window). Tap within ${config.intactMs} ms to salvage an <b>Intact Core</b>; within ${config.damagedMs} ms for a <b>Damaged Core</b>.`
+      : `Left-click a slime’s round core with your sword the instant it snaps from crimson to bright <b>green</b> (${config.greenWindowMs} ms window). Click within ${config.intactMs} ms to salvage an <b>Intact Core</b>; within ${config.damagedMs} ms for a <b>Damaged Core</b>.`;
   const penalty =
     hearts > 1
-      ? `Dodge within ${config.dodgeCleanMs} ms to take no damage, ${config.dodgeCleanMs + 1}–${config.dodgeGrazeMs} ms for a <b>½-heart</b> graze, or slower for a <b>full heart</b> direct hit.`
-      : `Dodge within ${config.dodgeCleanMs} ms to survive unharmed—slower and the acid ends your contract on the spot.`;
+      ? `Block within ${config.dodgeCleanMs} ms to take no damage, ${config.dodgeCleanMs + 1}–${config.dodgeGrazeMs} ms for a <b>½-heart</b> graze, or slower for a <b>full heart</b> direct hit.`
+      : `Block within ${config.dodgeCleanMs} ms to survive unharmed—slower and the acid ends your contract on the spot.`;
 
   return {
     heading: "The Butcher’s Cellar",
@@ -372,7 +372,7 @@ export function slimes(config, hearts, mode = 'keyboard') {
     ],
     rules: [
       'Clear <b>4 escalating waves</b> (1, 2, 3, then 4 slimes — 10 total). Each living slime increases the rate of purple acid spits; shattering a core immediately eases the pressure.',
-      dodgeRule,
+      blockRule,
       attackRule,
       `${penalty} Red armored cores deflect strikes harmlessly.`,
       'Dead slime rapidly evaporates—clear all 4 waves swiftly to salvage up to <b>6 bottles of Slime Extract</b> before it boils down to water. The active timer pauses between waves.',
@@ -398,6 +398,6 @@ export function slimes(config, hearts, mode = 'keyboard') {
         'You scramble with iron tongs and empty glass vials, scooping up as much living extract as you can salvage before it vanishes, and pocketing any cores that survived your strikes intact. Upstairs, Garrick slides the trapdoor open just far enough to peek in, catches a whiff of burnt vinegar, and winces. <em>“Still smells like pickle brine down there… but you saved my winter stock. Good work, adventurer.”</em>',
       ],
     },
-    death: 'The purple acid eats through your guard, and the green tide claims the cellar floor.',
+    death: 'The purple acid eats through your shield, and the green tide claims the cellar floor.',
   };
 }

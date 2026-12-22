@@ -8,7 +8,7 @@ import {
   playCoreArmoredClink,
   playCoreShatter,
   playCoreVulnerableCue,
-  playSlimeDodge,
+  playShieldBlock,
   playSlimeSpit,
   playWaveSurge,
   startCellarAmbience,
@@ -20,22 +20,23 @@ import { rand } from '../util.js';
 
 export const kind = 'challenge';
 
-// Explicit per-minigame dodge keybindings (Space ducks top acid in this cellar encounter).
-const DODGE_BINDINGS = {
-  top: ' ',
-  bottom: 'w',
-  left: 'd',
-  right: 'a',
+// Shield-block bindings: raise your shield TOWARD the incoming purple acid bar.
+// (On mobile, flick the joystick in the direction of the incoming acid.)
+const BLOCK_BINDINGS = {
+  top: ['w'],
+  bottom: [' ', 's'],
+  left: ['a'],
+  right: ['d'],
 };
-const VALID_DODGE_KEYS = new Set(Object.values(DODGE_BINDINGS));
+const VALID_BLOCK_KEYS = new Set(['w', ' ', 's', 'a', 'd']);
 const KEY_LABEL = {
-  top: 'SPACE',
-  bottom: 'W',
-  left: 'D',
-  right: 'A',
+  top: 'W',
+  bottom: 'SPACE',
+  left: 'A',
+  right: 'D',
 };
 const DIRECTIONS = ['top', 'bottom', 'left', 'right'];
-const FLICK_TO_KEY = { up: 'w', down: ' ', left: 'd', right: 'a' };
+const FLICK_TO_KEY = { up: 'w', down: ' ', left: 'a', right: 'd' };
 
 const TOTAL_WAVES = 4;
 const TOTAL_SLIMES = 10;
@@ -752,6 +753,39 @@ async function run(root, ctx, cfg, copy) {
     scheduleNextSpit(now);
   }
 
+  function spawnShieldDeflect(direction) {
+    const sx =
+      direction === 'left'
+        ? 38
+        : direction === 'right'
+          ? width - 38
+          : width * 0.5;
+    const sy =
+      direction === 'top'
+        ? (isTouch ? 68 : 92)
+        : direction === 'bottom'
+          ? (isTouch ? height * 0.8 : height - 42)
+          : height * 0.5;
+
+    for (let i = 0; i < 14; i += 1) {
+      const ang = rand(0, Math.PI * 2);
+      const spd = rand(80, 210);
+      particles.push({
+        x: sx + rand(-18, 18),
+        y: sy + rand(-18, 18),
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: rand(2.5, 5.5),
+        life: rand(0.28, 0.52),
+        age: 0,
+        color: i % 2 === 0 ? '#f0d78c' : '#d89bff',
+        shard: i % 3 === 0,
+      });
+    }
+    deflRings.push({ x: sx, y: sy, r: 16, age: 0, life: 0.3 });
+    floaters.push({ x: sx, y: sy - 10, text: 'BLOCKED', color: '#f0d78c', age: 0, life: 0.65 });
+  }
+
   function settleSpit(outcome, elapsedMs) {
     if (!activeSpit) return;
     const { direction, alarm } = activeSpit;
@@ -764,9 +798,10 @@ async function run(root, ctx, cfg, copy) {
     if (outcome === 'clean') {
       spitCleanDodges += 1;
       if (elapsedMs !== null) spitDodgeTimes.push(Math.round(elapsedMs));
-      bar.classList.add('is-dodged');
-      lc.timeout(() => bar.classList.remove('is-dodged'), 360);
-      playSlimeDodge();
+      bar.classList.add('is-blocked');
+      lc.timeout(() => bar.classList.remove('is-blocked'), 360);
+      playShieldBlock();
+      spawnShieldDeflect(direction);
       ctx.telemetry?.recordEvent({
         type: 'spit_dodge',
         direction,
@@ -820,7 +855,7 @@ async function run(root, ctx, cfg, copy) {
     }
   }
 
-  function handleDodgeKey(key, now) {
+  function handleBlockKey(key, now) {
     if (runEnded || !combatActive) return;
     if (!activeSpit) {
       earlyInputs += 1;
@@ -828,8 +863,8 @@ async function run(root, ctx, cfg, copy) {
       return;
     }
     const elapsed = now - activeSpit.shownAt;
-    const expectedKey = DODGE_BINDINGS[activeSpit.direction];
-    if (key !== expectedKey) {
+    const expectedKeys = BLOCK_BINDINGS[activeSpit.direction] ?? [];
+    if (!expectedKeys.includes(key)) {
       settleSpit('direct', elapsed);
       return;
     }
@@ -1028,12 +1063,12 @@ async function run(root, ctx, cfg, copy) {
       );
       c.append(grid);
 
-      const medDodge = median(spitDodgeTimes);
+      const medBlock = median(spitDodgeTimes);
       const statsRow = el('div', 'slime-stats-row');
       statsRow.innerHTML = `
         <span>Active Time: <b>${formatTime(activeCombatMs)}</b></span>
-        <span>Clean Dodges: <b>${spitCleanDodges}/${spitDodgesAttempted}</b></span>
-        ${medDodge !== null ? `<span>Median Dodge: <b>${medDodge} ms</b></span>` : ''}
+        <span>Clean Blocks: <b>${spitCleanDodges}/${spitDodgesAttempted}</b></span>
+        ${medBlock !== null ? `<span>Median Block: <b>${medBlock} ms</b></span>` : ''}
       `;
       c.append(statsRow);
     });
@@ -1049,10 +1084,10 @@ async function run(root, ctx, cfg, copy) {
   lc.on(window, 'keydown', (event) => {
     if (event.repeat) return;
     const key = event.key === ' ' ? ' ' : event.key.toLowerCase();
-    if (!VALID_DODGE_KEYS.has(key)) return;
+    if (!VALID_BLOCK_KEYS.has(key)) return;
     event.preventDefault();
     ctx.telemetry?.noteInputDevice('keyboard');
-    handleDodgeKey(key, performance.now());
+    handleBlockKey(key, performance.now());
   });
 
   // Multi-touch friendly: never filter out !event.isPrimary so stick + core tap work together.
@@ -1062,7 +1097,7 @@ async function run(root, ctx, cfg, copy) {
     mountJoystick(arena, lc, (direction) => {
       const key = FLICK_TO_KEY[direction];
       ctx.telemetry?.noteInputDevice('touch');
-      if (key) handleDodgeKey(key, performance.now());
+      if (key) handleBlockKey(key, performance.now());
     });
   }
 

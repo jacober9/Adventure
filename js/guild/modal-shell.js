@@ -33,10 +33,14 @@ export function openModal(
   const body = el('div', 'guild-modal-body');
   panel.append(header, body);
   backdrop.append(panel);
-  root.append(backdrop);
+  // Mount on #app so the overlay stacks above the HUD. Scene roots sit in a
+  // stacking context created by the scene fade, which otherwise lets the HUD
+  // paint over the form when the mobile keyboard shrinks the viewport.
+  const host = document.getElementById('app') || root;
+  host.append(backdrop);
 
   const local = new AbortController();
-  lc.signal.addEventListener('abort', () => local.abort(), { once: true });
+  lc.signal.addEventListener('abort', () => close({ silent: true }), { once: true });
 
   let closed = false;
   function close({ silent = false } = {}) {

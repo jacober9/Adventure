@@ -42,11 +42,28 @@ function syncVisualViewport() {
   const vv = window.visualViewport;
   if (!vv) return;
   const update = () => {
-    document.documentElement.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+    const root = document.documentElement;
+    root.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+    root.style.setProperty('--vv-top', `${Math.round(vv.offsetTop)}px`);
+    const keyboardOpen = window.innerHeight - vv.height > 80;
+    root.classList.toggle('keyboard-open', keyboardOpen);
+    keepFocusedFieldVisible();
   };
   update();
   if (viewportBound) return;
   viewportBound = true;
   vv.addEventListener('resize', update);
+  vv.addEventListener('scroll', update);
   window.addEventListener('orientationchange', update);
+  document.addEventListener('focusin', (event) => {
+    if (event.target instanceof HTMLElement && event.target.matches('input, textarea, select')) {
+      requestAnimationFrame(() => keepFocusedFieldVisible());
+    }
+  });
+}
+
+function keepFocusedFieldVisible() {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !active.matches('input, textarea, select')) return;
+  active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }

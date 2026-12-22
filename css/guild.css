@@ -421,6 +421,8 @@
 }
 
 .guild-modal-body {
+  flex: 1;
+  min-height: 0;
   padding: 1.2rem 1.4rem 1.4rem;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -943,6 +945,38 @@ html.input-touch .guild-modal-close {
 
 html.input-touch .guild-modal-body {
   padding: 1rem 1rem calc(1.25rem + var(--touch-safe-bottom));
+}
+
+html.input-touch .guild-modal .ledger-form {
+  gap: 1.15rem;
+  margin: 1.15rem 0 0.85rem;
+}
+
+html.input-touch .guild-modal .gp-btn-primary {
+  width: 100%;
+}
+
+html.input-touch.keyboard-open .guild-modal-header {
+  padding-block: 0.75rem 0.6rem;
+}
+
+@media (max-height: 560px) {
+  html.input-touch .guild-modal-header {
+    padding: 0.7rem 1rem 0.55rem;
+  }
+
+  html.input-touch .guild-modal-title {
+    font-size: 1.2rem;
+  }
+
+  html.input-touch .guild-modal-body {
+    padding: 0.75rem 1rem 1rem;
+  }
+
+  html.input-touch .guild-modal .ledger-form {
+    gap: 0.85rem;
+    margin: 0.75rem 0 0.55rem;
+  }
 }
 
 html.input-touch .gp-btn,

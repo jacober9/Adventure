@@ -103,20 +103,12 @@
   transition: background 220ms ease-out, border-color 220ms ease-out, box-shadow 220ms ease-out;
 }
 
-.slime-bar-top,
-.slime-bar-bottom {
+.slime-bar-top {
   left: 50%;
+  top: 4.1rem;
   width: min(32rem, 56vw);
   height: 1.5rem;
   transform: translateX(-50%);
-}
-
-.slime-bar-top {
-  top: 4.1rem;
-}
-
-.slime-bar-bottom {
-  bottom: 1.15rem;
 }
 
 .slime-bar-left,
@@ -149,6 +141,16 @@
 .slime-bar-right .slime-bar-key {
   writing-mode: vertical-rl;
   text-orientation: mixed;
+}
+
+.slime-bar.is-incoming {
+  border-color: rgba(184, 77, 255, 0.72);
+  background: rgba(124, 42, 186, 0.34);
+  box-shadow: 0 0 18px rgba(184, 77, 255, 0.42), inset 0 0 10px rgba(214, 152, 255, 0.25);
+}
+
+.slime-bar.is-incoming .slime-bar-key {
+  color: #e9c9ff;
 }
 
 .slime-bar.is-lit {
@@ -441,12 +443,6 @@ html.input-touch .slime-hud-label {
 
 html.input-touch .slime-bar-top {
   top: calc(3.15rem + var(--touch-safe-top));
-  width: min(17.5rem, 68vw);
-  height: 1.35rem;
-}
-
-html.input-touch .slime-bar-bottom {
-  bottom: calc(var(--touch-band) + 0.6rem + var(--touch-safe-bottom));
   width: min(17.5rem, 68vw);
   height: 1.35rem;
 }

@@ -350,18 +350,21 @@ export const guildDialogue = {
 };
 
 export function slimes(config, hearts, mode = 'keyboard') {
+  const travelSec = ((config.spitTravelMs ?? 1500) / 1000).toFixed(1).replace(/\.0$/, '');
+  const cleanSec = (config.dodgeCleanMs / 1000).toFixed(2).replace(/0$/, '');
+  const grazeSec = (config.dodgeGrazeMs / 1000).toFixed(2).replace(/0$/, '');
   const blockRule =
     mode === 'touch'
-      ? 'When an inner edge bar flashes violent <b>purple</b>, flick the bottom-right stick <b>toward the flash</b> to raise your shield in that direction: <b>up</b> for top, <b>down</b> for bottom, <b>left</b> for left, and <b>right</b> for right.'
-      : 'When an inner edge bar flashes violent <b>purple</b>, press the matching key to raise your shield in that direction: <b>W</b> for top, <b>Space</b> (or <b>S</b>) for bottom, <b>A</b> for left, and <b>D</b> for right.';
+      ? `Acid spat at the <b>top</b>, <b>left</b>, or <b>right</b> edge takes <b>${travelSec}s</b> to arrive. Time your shield flick <b>toward the incoming acid</b> just as the closing ring hits the bar.`
+      : `Acid spat at the <b>top</b>, <b>left</b>, or <b>right</b> edge takes <b>${travelSec}s</b> to arrive. Raise your shield toward it with <b>W</b> (top), <b>A</b> (left), or <b>D</b> (right) just as the closing ring hits the bar.`;
   const attackRule =
     mode === 'touch'
       ? `Tap a slime’s round core with your sword the instant it snaps from crimson to bright <b>green</b> (${config.greenWindowMs} ms window). Tap within ${config.intactMs} ms to salvage an <b>Intact Core</b>; within ${config.damagedMs} ms for a <b>Damaged Core</b>.`
       : `Left-click a slime’s round core with your sword the instant it snaps from crimson to bright <b>green</b> (${config.greenWindowMs} ms window). Click within ${config.intactMs} ms to salvage an <b>Intact Core</b>; within ${config.damagedMs} ms for a <b>Damaged Core</b>.`;
   const penalty =
     hearts > 1
-      ? `Block within ${config.dodgeCleanMs} ms to take no damage, ${config.dodgeCleanMs + 1}–${config.dodgeGrazeMs} ms for a <b>½-heart</b> graze, or slower for a <b>full heart</b> direct hit.`
-      : `Block within ${config.dodgeCleanMs} ms to survive unharmed—slower and the acid ends your contract on the spot.`;
+      ? `Block within <b>${cleanSec}s</b> before impact to take no damage, between <b>${cleanSec}s</b> and <b>${grazeSec}s</b> for a <b>½-heart</b> graze, or too early / wrong side / unblocked for a <b>full heart</b> direct hit.`
+      : `Block within <b>${cleanSec}s</b> before impact to survive unharmed—miss the window and the acid ends your contract on the spot.`;
 
   return {
     heading: "The Butcher’s Cellar",

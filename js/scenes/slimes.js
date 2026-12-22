@@ -21,22 +21,20 @@ import { rand } from '../util.js';
 export const kind = 'challenge';
 
 // Shield-block bindings: raise your shield TOWARD the incoming purple acid bar.
-// (On mobile, flick the joystick in the direction of the incoming acid.)
+// Top / Left / Right only (bottom removed). On mobile, flick up / left / right.
 const BLOCK_BINDINGS = {
   top: ['w'],
-  bottom: [' ', 's'],
   left: ['a'],
   right: ['d'],
 };
-const VALID_BLOCK_KEYS = new Set(['w', ' ', 's', 'a', 'd']);
+const VALID_BLOCK_KEYS = new Set(['w', 'a', 'd']);
 const KEY_LABEL = {
   top: 'W',
-  bottom: 'SPACE',
   left: 'A',
   right: 'D',
 };
-const DIRECTIONS = ['top', 'bottom', 'left', 'right'];
-const FLICK_TO_KEY = { up: 'w', down: ' ', left: 'a', right: 'd' };
+const DIRECTIONS = ['top', 'left', 'right'];
+const FLICK_TO_KEY = { up: 'w', left: 'a', right: 'd' };
 
 const TOTAL_WAVES = 4;
 const TOTAL_SLIMES = 10;
@@ -214,9 +212,9 @@ async function run(root, ctx, cfg, copy) {
   let slimes = [];
   let particles = [];
   let floaters = [];
-  let droplets = [];
   let deflRings = [];
-  let activeSpit = null; // { direction, shownAt, settled, expireTimer }
+  let activeSpit = null; // { direction, x0, y0, x1, y1, launchedAt, impactAt, travelMs, cleanLimit, grazeLimit, trail }
+  let frozenBlockTimer = null; // { direction, x, y, text, textColor, borderColor, age, life }
   let nextSpitAt = 0;
   let pendingWaveTransition = false;
   let overlayEl = null;
@@ -227,6 +225,7 @@ async function run(root, ctx, cfg, copy) {
     green_window_ms: rawGreenMs,
     intact_threshold_ms: cfg.intactMs,
     damaged_threshold_ms: cfg.damagedMs,
+    spit_travel_ms: cfg.spitTravelMs ?? 1500,
     dodge_clean_ms: rawCleanMs,
     dodge_graze_ms: rawGrazeMs,
     active_combat_ms: Math.round(activeCombatMs),
@@ -547,8 +546,8 @@ async function run(root, ctx, cfg, copy) {
       nextSpitAt = now + 99999;
       return;
     }
-    const baseInterval = Math.max(750, Math.round(cfg.spitCadenceMs / aliveCount));
-    nextSpitAt = now + baseInterval + rand(-180, 260);
+    const baseInterval = Math.max(550, Math.round((cfg.spitCadenceMs - 500) / aliveCount));
+    nextSpitAt = now + baseInterval + rand(-140, 200);
   }
 
   function surfaceYAt(xPos, t) {
@@ -675,7 +674,7 @@ async function run(root, ctx, cfg, copy) {
     }
   }
 
-  function spawnCoreBurst(x, y, tier) {
+  function spawnCoreBurst(x, y, tier, reactionMs = null) {
     const color =
       tier === 'intact' ? '#a8ff9e' : tier === 'damaged' ? '#ffd080' : '#ff7b7b';
     const count = tier === 'intact' ? 22 : tier === 'damaged' ? 16 : 12;
@@ -694,9 +693,48 @@ async function run(root, ctx, cfg, copy) {
         shard: Math.random() < 0.65,
       });
     }
-    const label =
-      tier === 'intact' ? 'INTACT CORE!' : tier === 'damaged' ? 'Damaged Core' : 'Shattered';
+    const baseLabel =
+      tier === 'intact' ? 'INTACT' : tier === 'damaged' ? 'Damaged' : 'Shattered';
+    const label = reactionMs !== null ? `${baseLabel} · ${reactionMs} ms` : baseLabel;
     floaters.push({ x, y: y - 16, text: label, color, age: 0, life: 1.05 });
+  }
+
+  function timerAnchorPoint(dir) {
+    if (dir === 'left') return { x: 74, y: height * 0.46 };
+    if (dir === 'right') return { x: width - 74, y: height * 0.46 };
+    return { x: width * 0.5, y: (isTouch ? 64 : 84) + 34 };
+  }
+
+  function drawTimerPill(c, x, y, text, textColor, borderColor, alpha = 1) {
+    c.save();
+    c.globalAlpha = Math.max(0, Math.min(1, alpha));
+    c.font = '600 13px ui-monospace, "Cascadia Mono", Consolas, monospace';
+    const textW = c.measureText(text).width;
+    const padX = 8;
+    const pillW = Math.max(60, textW + padX * 2);
+    const pillH = 22;
+    const cx = Math.max(pillW * 0.5 + 8, Math.min(width - pillW * 0.5 - 8, x));
+    const cy = Math.max(pillH * 0.5 + 8, Math.min(height - pillH * 0.5 - 8, y));
+
+    c.fillStyle = 'rgba(12, 10, 14, 0.86)';
+    c.strokeStyle = borderColor;
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.roundRect(cx - pillW * 0.5, cy - pillH * 0.5, pillW, pillH, 999);
+    c.fill();
+    c.stroke();
+
+    c.fillStyle = textColor;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(text, cx, cy + 0.5);
+    c.restore();
+  }
+
+  function barTargetPoint(dir) {
+    if (dir === 'left') return { x: 28, y: height * 0.46 };
+    if (dir === 'right') return { x: width - 28, y: height * 0.46 };
+    return { x: width * 0.5, y: isTouch ? 64 : 84 };
   }
 
   function fireSpit(now) {
@@ -714,58 +752,40 @@ async function run(root, ctx, cfg, copy) {
     shooter.recoil = 1;
     playSlimeSpit();
 
-    const targetX =
-      dir === 'left' ? 24 : dir === 'right' ? width - 24 : width * 0.5 + rand(-width * 0.14, width * 0.14);
-    const targetY =
-      dir === 'top' ? (isTouch ? 58 : 78) : dir === 'bottom' ? baseY + 12 : height * 0.5 + rand(-60, 60);
-
-    droplets.push({
-      x0: shooter.x,
-      y0: surfaceYAt(shooter.x, visualTime) + 4,
-      x1: targetX,
-      y1: targetY,
-      age: 0,
-      life: 0.24,
-    });
-
-    const bar = bars[dir];
+    const target = barTargetPoint(dir);
+    const x0 = shooter.x;
+    const y0 = surfaceYAt(shooter.x, visualTime) + 4;
+    const travelMs = Math.max(400, Number(cfg.spitTravelMs) || 1500);
     const cleanLimit = cfg.dodgeCleanMs + (ctx.focusBonusMs || 0);
     const grazeLimit = cfg.dodgeGrazeMs + (ctx.focusBonusMs || 0);
+    const bar = bars[dir];
 
     lc.frame(() => {
-      if (lc.disposed || runEnded || !combatActive) return;
-      bar.classList.remove('is-dodged', 'is-graze', 'is-hit');
-      bar.classList.add('is-lit');
-      const shownAt = performance.now();
-      lastSpitOnsetAt = shownAt;
+      if (lc.disposed || runEnded || !combatActive || activeSpit) return;
+      bar.classList.remove('is-blocked', 'is-dodged', 'is-graze', 'is-hit', 'is-lit');
+      bar.classList.add('is-incoming');
+      const launchedAt = performance.now();
+      lastSpitOnsetAt = launchedAt;
       spitDodgesAttempted += 1;
 
-      const alarm = lc.timeout(() => settleSpit('direct', null), grazeLimit + 18);
       activeSpit = {
         direction: dir,
-        shownAt,
+        x0,
+        y0,
+        x1: target.x,
+        y1: target.y,
+        launchedAt,
+        impactAt: launchedAt + travelMs,
+        travelMs,
         cleanLimit,
         grazeLimit,
-        alarm,
+        trail: [],
       };
     });
-
-    scheduleNextSpit(now);
   }
 
   function spawnShieldDeflect(direction) {
-    const sx =
-      direction === 'left'
-        ? 38
-        : direction === 'right'
-          ? width - 38
-          : width * 0.5;
-    const sy =
-      direction === 'top'
-        ? (isTouch ? 68 : 92)
-        : direction === 'bottom'
-          ? (isTouch ? height * 0.8 : height - 42)
-          : height * 0.5;
+    const { x: sx, y: sy } = barTargetPoint(direction);
 
     for (let i = 0; i < 14; i += 1) {
       const ang = rand(0, Math.PI * 2);
@@ -783,21 +803,36 @@ async function run(root, ctx, cfg, copy) {
       });
     }
     deflRings.push({ x: sx, y: sy, r: 16, age: 0, life: 0.3 });
-    floaters.push({ x: sx, y: sy - 10, text: 'BLOCKED', color: '#f0d78c', age: 0, life: 0.65 });
+    floaters.push({ x: sx, y: sy - 26, text: 'BLOCKED', color: '#f0d78c', age: 0, life: 0.68 });
   }
 
-  function settleSpit(outcome, elapsedMs) {
+  function settleSpit(outcome, timeBeforeImpactMs, detail = '') {
     if (!activeSpit) return;
-    const { direction, alarm } = activeSpit;
+    const { direction } = activeSpit;
+    const pt = barTargetPoint(direction);
+    const anchor = timerAnchorPoint(direction);
     activeSpit = null;
-    lc.clearTimeout(alarm);
 
     const bar = bars[direction];
-    bar.classList.remove('is-lit');
+    bar.classList.remove('is-incoming', 'is-lit');
+    scheduleNextSpit(performance.now());
+
+    const timerText =
+      timeBeforeImpactMs !== null ? `${Math.max(0, Math.round(timeBeforeImpactMs))} ms` : '0 ms';
+    frozenBlockTimer = {
+      direction,
+      x: anchor.x,
+      y: anchor.y,
+      text: timerText,
+      textColor: outcome === 'clean' ? '#b7ffae' : outcome === 'graze' ? '#e2a6ff' : '#ff8a96',
+      borderColor: outcome === 'clean' ? '#f0d78c' : outcome === 'graze' ? '#c978ff' : '#e04258',
+      age: 0,
+      life: 1.05,
+    };
 
     if (outcome === 'clean') {
       spitCleanDodges += 1;
-      if (elapsedMs !== null) spitDodgeTimes.push(Math.round(elapsedMs));
+      if (timeBeforeImpactMs !== null) spitDodgeTimes.push(Math.round(timeBeforeImpactMs));
       bar.classList.add('is-blocked');
       lc.timeout(() => bar.classList.remove('is-blocked'), 360);
       playShieldBlock();
@@ -805,7 +840,7 @@ async function run(root, ctx, cfg, copy) {
       ctx.telemetry?.recordEvent({
         type: 'spit_dodge',
         direction,
-        reaction_ms: Math.round(elapsedMs),
+        reaction_ms: timeBeforeImpactMs !== null ? Math.round(timeBeforeImpactMs) : null,
         outcome: 'clean',
       });
       return;
@@ -813,33 +848,38 @@ async function run(root, ctx, cfg, copy) {
 
     if (outcome === 'graze') {
       spitGrazes += 1;
-      if (elapsedMs !== null) spitDodgeTimes.push(Math.round(elapsedMs));
+      if (timeBeforeImpactMs !== null) spitDodgeTimes.push(Math.round(timeBeforeImpactMs));
       bar.classList.add('is-graze');
       lc.timeout(() => bar.classList.remove('is-graze'), 420);
       playAcidGraze();
+      floaters.push({ x: pt.x, y: pt.y - 26, text: 'GRAZED', color: '#e2a6ff', age: 0, life: 0.72 });
       flashArenaHit('is-graze');
       applyDamage(0.5);
       ctx.telemetry?.recordEvent({
         type: 'spit_dodge',
         direction,
-        reaction_ms: Math.round(elapsedMs),
+        reaction_ms: timeBeforeImpactMs !== null ? Math.round(timeBeforeImpactMs) : null,
         outcome: 'graze',
       });
       return;
     }
 
-    // Direct hit
+    // Direct hit (missed, wrong side, or too early)
     spitDirectHits += 1;
     bar.classList.add('is-hit');
     lc.timeout(() => bar.classList.remove('is-hit'), 480);
     playAcidHit();
+    const hitLabel =
+      detail === 'early' ? 'TOO EARLY' : detail === 'wrong' ? 'WRONG SIDE' : 'HIT';
+    floaters.push({ x: pt.x, y: pt.y - 26, text: hitLabel, color: '#ff8a96', age: 0, life: 0.78 });
     flashArenaHit('is-struck');
     applyDamage(1);
     ctx.telemetry?.recordEvent({
       type: 'spit_dodge',
       direction,
-      reaction_ms: elapsedMs !== null ? Math.round(elapsedMs) : null,
+      reaction_ms: timeBeforeImpactMs !== null ? Math.round(timeBeforeImpactMs) : null,
       outcome: 'direct',
+      detail: detail || 'missed',
     });
   }
 
@@ -862,18 +902,18 @@ async function run(root, ctx, cfg, copy) {
       ctx.telemetry?.recordEvent({ type: 'early_input', input_key: key });
       return;
     }
-    const elapsed = now - activeSpit.shownAt;
+    const remaining = Math.max(0, activeSpit.impactAt - now);
     const expectedKeys = BLOCK_BINDINGS[activeSpit.direction] ?? [];
     if (!expectedKeys.includes(key)) {
-      settleSpit('direct', elapsed);
+      settleSpit('direct', remaining, 'wrong');
       return;
     }
-    if (elapsed <= activeSpit.cleanLimit) {
-      settleSpit('clean', elapsed);
-    } else if (elapsed <= activeSpit.grazeLimit) {
-      settleSpit('graze', elapsed);
+    if (remaining <= activeSpit.cleanLimit) {
+      settleSpit('clean', remaining);
+    } else if (remaining <= activeSpit.grazeLimit) {
+      settleSpit('graze', remaining);
     } else {
-      settleSpit('direct', elapsed);
+      settleSpit('direct', remaining, 'early');
     }
   }
 
@@ -921,7 +961,7 @@ async function run(root, ctx, cfg, copy) {
 
       coreKills.push({ wave, reaction_ms: reactionMs, tier });
       playCoreShatter(tier);
-      spawnCoreBurst(s.coreX, s.coreY, tier);
+      spawnCoreBurst(s.coreX, s.coreY, tier, reactionMs);
       layoutSlimes(false);
       updateHud();
 
@@ -992,10 +1032,10 @@ async function run(root, ctx, cfg, copy) {
     combatActive = false;
     wavesCleared = wave;
     if (activeSpit) {
-      lc.clearTimeout(activeSpit.alarm);
-      bars[activeSpit.direction].classList.remove('is-lit');
+      bars[activeSpit.direction].classList.remove('is-incoming', 'is-lit');
       activeSpit = null;
     }
+    frozenBlockTimer = null;
 
     if (wave >= TOTAL_WAVES) {
       await finishVictory();
@@ -1119,7 +1159,16 @@ async function run(root, ctx, cfg, copy) {
 
     if (combatActive && !runEnded) {
       activeCombatMs += dt * 1000;
-      if (!activeSpit && now >= nextSpitAt) {
+      if (activeSpit) {
+        const remaining = activeSpit.impactAt - now;
+        if (remaining <= 0) {
+          settleSpit('direct', null, 'missed');
+        } else if (remaining <= activeSpit.cleanLimit) {
+          const bar = bars[activeSpit.direction];
+          bar.classList.remove('is-incoming');
+          bar.classList.add('is-lit');
+        }
+      } else if (now >= nextSpitAt) {
         fireSpit(now);
       }
       updateHud();
@@ -1348,6 +1397,18 @@ async function run(root, ctx, cfg, copy) {
         Math.PI * 2,
       );
       g2d.fill();
+
+      // Live millisecond timer on green vulnerable cores (vanishes when red)
+      if (s.state === 'green') {
+        const coreElapsed = Math.max(0, Math.round(now - s.greenShownAt));
+        const coreColor =
+          coreElapsed <= cfg.intactMs
+            ? '#b7ffae'
+            : coreElapsed <= cfg.damagedMs
+              ? '#ffd080'
+              : '#ff9a8b';
+        drawTimerPill(g2d, s.coreX, s.coreY - drawR - 18, `${coreElapsed} ms`, coreColor, coreColor);
+      }
     }
 
     // Armored deflection rings
@@ -1366,25 +1427,104 @@ async function run(root, ctx, cfg, copy) {
       g2d.stroke();
     }
 
-    // Purple acid droplets streaking toward edge bars
-    for (let i = droplets.length - 1; i >= 0; i -= 1) {
-      const d = droplets[i];
-      d.age += dt;
-      if (d.age >= d.life) {
-        droplets.splice(i, 1);
-        continue;
-      }
-      const p = d.age / d.life;
-      const x = d.x0 + (d.x1 - d.x0) * p;
-      const y = d.y0 + (d.y1 - d.y0) * p - Math.sin(p * Math.PI) * 52;
+    // Active arcing purple acid globule + closing timing ring at target bar
+    if (activeSpit) {
+      const sp = activeSpit;
+      const elapsed = Math.max(0, now - sp.launchedAt);
+      const remaining = Math.max(0, sp.impactAt - now);
+      const p = Math.max(0, Math.min(1, elapsed / sp.travelMs));
+      const inClean = remaining <= sp.cleanLimit;
+      const inGraze = !inClean && remaining <= sp.grazeLimit;
+
+      const arcLift = sp.direction === 'top' ? 32 : 76;
+      const x = sp.x0 + (sp.x1 - sp.x0) * p;
+      const y = sp.y0 + (sp.y1 - sp.y0) * p - Math.sin(p * Math.PI) * arcLift;
+
+      // Shrinking timing ring centered on the target edge bar
+      const ringR = 16 + (1 - p) * 44;
       g2d.save();
-      g2d.shadowColor = '#b84dff';
-      g2d.shadowBlur = 14;
-      g2d.fillStyle = '#d98aff';
+      g2d.lineWidth = inClean ? 3.2 : 2.2;
+      g2d.strokeStyle = inClean
+        ? 'rgba(255, 232, 152, 0.96)'
+        : inGraze
+          ? 'rgba(232, 168, 255, 0.85)'
+          : 'rgba(184, 77, 255, 0.62)';
+      if (inClean) {
+        g2d.shadowColor = '#f0d78c';
+        g2d.shadowBlur = 14;
+      }
       g2d.beginPath();
-      g2d.arc(x, y, 6.5 * (1 - p * 0.25), 0, Math.PI * 2);
+      g2d.arc(sp.x1, sp.y1, ringR, 0, Math.PI * 2);
+      g2d.stroke();
+      g2d.restore();
+
+      // Target center mark
+      g2d.save();
+      g2d.fillStyle = inClean ? 'rgba(255, 232, 152, 0.9)' : 'rgba(216, 138, 255, 0.65)';
+      g2d.beginPath();
+      g2d.arc(sp.x1, sp.y1, 5, 0, Math.PI * 2);
       g2d.fill();
       g2d.restore();
+
+      // Comet trail
+      sp.trail.push({ x, y });
+      if (sp.trail.length > 10) sp.trail.shift();
+      for (let i = 0; i < sp.trail.length; i += 1) {
+        const tp = sp.trail[i];
+        const ratio = (i + 1) / sp.trail.length;
+        g2d.save();
+        g2d.globalAlpha = ratio * 0.52;
+        g2d.fillStyle = inClean ? '#f0d78c' : '#b84dff';
+        g2d.beginPath();
+        g2d.arc(tp.x, tp.y, 4 + ratio * 7, 0, Math.PI * 2);
+        g2d.fill();
+        g2d.restore();
+      }
+
+      // Leading acid globule
+      g2d.save();
+      g2d.shadowColor = inClean ? '#f0d78c' : '#b84dff';
+      g2d.shadowBlur = 20;
+      const ag = g2d.createRadialGradient(x - 3, y - 3, 2, x, y, 13);
+      ag.addColorStop(0, inClean ? '#fff8dc' : '#f4d2ff');
+      ag.addColorStop(0.55, '#b84dff');
+      ag.addColorStop(1, '#5815a0');
+      g2d.fillStyle = ag;
+      g2d.beginPath();
+      g2d.arc(x, y, 11.5, 0, Math.PI * 2);
+      g2d.fill();
+      g2d.restore();
+
+      // Millisecond countdown beside target bar starting from 1000 ms (1s) down to 0
+      if (remaining <= 1000) {
+        if (frozenBlockTimer?.direction === sp.direction) {
+          frozenBlockTimer = null;
+        }
+        const anchor = timerAnchorPoint(sp.direction);
+        const tColor = inClean ? '#f8e4a8' : inGraze ? '#e2a6ff' : '#d6b8ff';
+        const bColor = inClean ? '#f0d78c' : inGraze ? '#c978ff' : '#a84dff';
+        drawTimerPill(g2d, anchor.x, anchor.y, `${Math.round(remaining)} ms`, tColor, bColor);
+      }
+    }
+
+    // Halted acid-block millisecond readout so the player sees exact timing
+    if (frozenBlockTimer) {
+      frozenBlockTimer.age += dt;
+      if (frozenBlockTimer.age >= frozenBlockTimer.life) {
+        frozenBlockTimer = null;
+      } else {
+        const left = frozenBlockTimer.life - frozenBlockTimer.age;
+        const alpha = left < 0.25 ? Math.max(0, left / 0.25) : 1;
+        drawTimerPill(
+          g2d,
+          frozenBlockTimer.x,
+          frozenBlockTimer.y,
+          frozenBlockTimer.text,
+          frozenBlockTimer.textColor,
+          frozenBlockTimer.borderColor,
+          alpha,
+        );
+      }
     }
 
     // Core shatter shards & sparks

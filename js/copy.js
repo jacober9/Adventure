@@ -348,3 +348,56 @@ export const guildDialogue = {
   orientation:
     '“Everything’s on the books now. The Quest Board is on the wall to your left—that’s where you’ll find active contracts. Claim an open table if you need to sort your gear or what you wrapped up in your pocket. And when you have coin to spend, step out the front door to Bosmere Street—the blacksmith, enchanter, and apothecary are right next door. Good hunting, adventurer.”',
 };
+
+export function slimes(config, hearts, mode = 'keyboard') {
+  const dodgeRule =
+    mode === 'touch'
+      ? 'When an inner edge bar flashes violent <b>purple</b>, flick the bottom-right stick opposite it: <b>up</b> for acid at your feet (bottom), <b>down</b> for acid at your head (top), <b>left</b> for acid from the right, and <b>right</b> for acid from the left.'
+      : 'When an inner edge bar flashes violent <b>purple</b>, press the opposite key: <b>W</b> to jump a low spit (bottom bar), <b>Space</b> to duck a high spit (top bar), <b>A</b> to dodge right-side acid (right bar), and <b>D</b> to dodge left-side acid (left bar).';
+  const attackRule =
+    mode === 'touch'
+      ? `Tap a slime’s round core the instant it snaps from crimson to bright <b>green</b> (${config.greenWindowMs} ms window). Tap within ${config.intactMs} ms to salvage an <b>Intact Core</b>; within ${config.damagedMs} ms for a <b>Damaged Core</b>.`
+      : `Left-click a slime’s round core the instant it snaps from crimson to bright <b>green</b> (${config.greenWindowMs} ms window). Click within ${config.intactMs} ms to salvage an <b>Intact Core</b>; within ${config.damagedMs} ms for a <b>Damaged Core</b>.`;
+  const penalty =
+    hearts > 1
+      ? `Dodge within ${config.dodgeCleanMs} ms to take no damage, ${config.dodgeCleanMs + 1}–${config.dodgeGrazeMs} ms for a <b>½-heart</b> graze, or slower for a <b>full heart</b> direct hit.`
+      : `Dodge within ${config.dodgeCleanMs} ms to survive unharmed—slower and the acid ends your contract on the spot.`;
+
+  return {
+    heading: "The Butcher’s Cellar",
+    story: [
+      'The trapdoor groans as you lift it out of the butcher’s floor. A wave of damp stone, cured pepper, and sharp vinegar hits your face. You climb down the creaking wooden ladder into the dim cellar—rows of smoked hams, burlap sacks, and iron hooks hanging overhead.',
+      'Then you hear it. A wet, rhythmic squelch echoing off the flagstones. Half-dissolved strips of bacon slide slowly down the wall. From behind the salting barrels swells a churning bank of translucent green gel, crowned by a rippling, pale-green membrane. Misty pale ribbons swirl slowly inside the mass. Floating deep within its shifting center is a smooth, round red core, pulsing like a slow heartbeat.',
+      'The surface dips, gathers itself, and spits—the globule of acid flashing a violent, toxic purple the instant it meets the cellar air.',
+    ],
+    rules: [
+      'Clear <b>4 escalating waves</b> (1, 2, 3, then 4 slimes — 10 total). Each living slime increases the rate of purple acid spits; shattering a core immediately eases the pressure.',
+      dodgeRule,
+      attackRule,
+      `${penalty} Red armored cores deflect strikes harmlessly.`,
+      'Dead slime rapidly evaporates—clear all 4 waves swiftly to salvage up to <b>6 bottles of Slime Extract</b> before it boils down to water. The active timer pauses between waves.',
+    ],
+    waveBeats: {
+      1: {
+        title: 'Wave 2 — The Tide Widens',
+        text: 'The first core fractures and the mound collapses into a hissing, steaming sheen—already thinning toward water across the cold stone. Before you can draw a vial, two more shapes drop from the ceiling beams behind the curing racks, their outer shells fusing and jostling shoulder to shoulder across the floor.',
+      },
+      2: {
+        title: 'Wave 3 — Vinegar and Stone',
+        text: 'Sizzling purple droplets hiss off your boots. Three heavier bodies surge out from the far wall, pressing hard against one another as their pale-green tide crawls wider across the flagstones, filling the cellar with stinging vinegar fumes.',
+      },
+      3: {
+        title: 'Wave 4 — Wall to Wall',
+        text: 'Wall to wall, four bloated forms spill out from behind the salt barrels at once, churning into a single living sea of emerald mist and bobbing red spheres. Acid turns purple in the air and spatters the iron hooks overhead. Hold your footing—this is the last of the nest.',
+      },
+    },
+    outro: {
+      title: 'The Cellar Clears',
+      paragraphs: [
+        'The final round core cracks, and the last ridge of the tide loses its shape, melting across the cellar flagstones in a thin, steaming sheen. Even as you watch, the green mist begins breaking down—evaporating rapidly and turning toward clear water.',
+        'You scramble with iron tongs and empty glass vials, scooping up as much living extract as you can salvage before it vanishes, and pocketing any cores that survived your strikes intact. Upstairs, Garrick slides the trapdoor open just far enough to peek in, catches a whiff of burnt vinegar, and winces. <em>“Still smells like pickle brine down there… but you saved my winter stock. Good work, adventurer.”</em>',
+      ],
+    },
+    death: 'The purple acid eats through your guard, and the green tide claims the cellar floor.',
+  };
+}

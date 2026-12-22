@@ -1183,3 +1183,398 @@ export function startGuildAmbience({ outdoor = false } = {}) {
     stop,
   };
 }
+
+// ---------------------------------------------------------------------------------------
+// The Butcher's Cellar (Eliminate the Slimes): damp stone room ambience, echoing water
+// drips, wet squelches, purple acid spit/fizz, armored clinks, green core cue, tiered
+// shatter splashes, wave surge, and cellar victory chime.
+// ---------------------------------------------------------------------------------------
+
+function slimeSquelch(a, dest, startTime, { baseFreq = 140, endFreq = 320, duration = 0.22, gainPeak = 0.16 } = {}) {
+  const { context } = a;
+  const osc = context.createOscillator();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(baseFreq, startTime);
+  osc.frequency.exponentialRampToValueAtTime(endFreq, startTime + duration * 0.42);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(55, baseFreq * 0.65), startTime + duration);
+
+  const lpf = context.createBiquadFilter();
+  lpf.type = 'bandpass';
+  lpf.frequency.setValueAtTime(baseFreq * 2.2, startTime);
+  lpf.frequency.exponentialRampToValueAtTime(endFreq * 1.9, startTime + duration * 0.5);
+  lpf.Q.value = 3.2;
+
+  const g = context.createGain();
+  g.gain.setValueAtTime(0.0001, startTime);
+  g.gain.linearRampToValueAtTime(gainPeak, startTime + 0.025);
+  g.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+  osc.connect(lpf);
+  lpf.connect(g);
+  g.connect(dest);
+  osc.start(startTime);
+  osc.stop(startTime + duration + 0.04);
+}
+
+/**
+ * Starts damp cellar ambience with echoing water drips and living slime churn.
+ * Returns { setIntensity(0..1), stop() } or null if Web Audio is unavailable.
+ */
+export function startCellarAmbience() {
+  const a = getAudio();
+  if (!a) return null;
+  const { context } = a;
+  resumeIfNeeded(a);
+
+  let intensity = 0.25;
+  let stopped = false;
+  const now = context.currentTime;
+
+  const out = context.createGain();
+  out.gain.setValueAtTime(0.0001, now);
+  out.gain.linearRampToValueAtTime(0.18, now + 1.4);
+  out.connect(a.master);
+
+  const room = context.createConvolver();
+  room.buffer = makeRoom(context, 1.8);
+  const wet = context.createGain();
+  wet.gain.value = 0.42;
+  room.connect(wet);
+  wet.connect(out);
+
+  // Damp stone air drone
+  const air = loopingNoise(context);
+  const airFilter = context.createBiquadFilter();
+  airFilter.type = 'lowpass';
+  airFilter.frequency.value = 210;
+  const airGain = context.createGain();
+  airGain.gain.value = 0.26;
+  air.connect(airFilter);
+  airFilter.connect(airGain);
+  airGain.connect(out);
+
+  // Periodic echoing water drips & wet slime bubbles
+  const dripTimer = window.setInterval(() => {
+    if (stopped || context.state !== 'running') return;
+    const t = context.currentTime + 0.02;
+
+    if (Math.random() < 0.34) {
+      const f = rand(980, 1520);
+      const osc = context.createOscillator();
+      const g = context.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f * 0.72, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.45, t + 0.048);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(rand(0.08, 0.14), t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+      osc.connect(g);
+      g.connect(room);
+      osc.start(t);
+      osc.stop(t + 0.14);
+    }
+
+    if (Math.random() < 0.28 + intensity * 0.5) {
+      slimeSquelch(a, out, t, {
+        baseFreq: rand(95, 165),
+        endFreq: rand(220, 420),
+        duration: rand(0.14, 0.26),
+        gainPeak: rand(0.08, 0.16) * (0.65 + intensity * 0.65),
+      });
+    }
+  }, 540);
+
+  return {
+    setIntensity(value) {
+      intensity = Math.max(0, Math.min(1, Number(value) || 0));
+      const t = context.currentTime;
+      airFilter.frequency.setTargetAtTime(190 + intensity * 140, t, 0.4);
+      airGain.gain.setTargetAtTime(0.22 + intensity * 0.16, t, 0.4);
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      window.clearInterval(dripTimer);
+      const t = context.currentTime;
+      out.gain.cancelScheduledValues(t);
+      out.gain.setTargetAtTime(0.0001, t, 0.18);
+      window.setTimeout(() => {
+        try {
+          air.stop();
+        } catch {
+          // already stopped
+        }
+        out.disconnect();
+        room.disconnect();
+      }, 750);
+    },
+  };
+}
+
+/** Pressurized wet squirt + purple acid air-fizz when a slime launches acid spit. */
+export function playSlimeSpit() {
+  const a = getAudio();
+  if (!a) return;
+  resumeIfNeeded(a);
+  const t = a.context.currentTime;
+
+  slimeSquelch(a, a.master, t, { baseFreq: 210, endFreq: 520, duration: 0.14, gainPeak: 0.24 });
+  noiseBurst(a, {
+    start: t + 0.015,
+    type: 'bandpass',
+    frequency: 2600,
+    endFrequency: 1100,
+    peak: 0.34,
+    decay: 0.18,
+  });
+  noiseBurst(a, {
+    start: t,
+    type: 'highpass',
+    frequency: 4200,
+    endFrequency: 2100,
+    peak: 0.18,
+    decay: 0.12,
+  });
+}
+
+/** Crisp sidestep air-whoosh confirming a clean dodge. */
+export function playSlimeDodge() {
+  const a = getAudio();
+  if (!a) return;
+  resumeIfNeeded(a);
+  const t = a.context.currentTime;
+
+  noiseBurst(a, {
+    start: t,
+    type: 'bandpass',
+    frequency: 950,
+    endFrequency: 2600,
+    peak: 0.26,
+    decay: 0.12,
+  });
+  const osc = a.context.createOscillator();
+  const g = a.context.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(340, t);
+  osc.frequency.exponentialRampToValueAtTime(510, t + 0.08);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.06, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+  osc.connect(g);
+  g.connect(a.master);
+  osc.start(t);
+  osc.stop(t + 0.13);
+}
+
+/** Brief sharp acid hiss and stinging contact on a half-heart graze. */
+export function playAcidGraze() {
+  const a = getAudio();
+  if (!a) return;
+  resumeIfNeeded(a);
+  const t = a.context.currentTime;
+
+  noiseBurst(a, {
+    start: t,
+    type: 'highpass',
+    frequency: 2800,
+    endFrequency: 900,
+    peak: 0.52,
+    decay: 0.28,
+  });
+  boom(a, { start: t, from: 170, to: 68, sweep: 0.11, peak: 0.5, decay: 0.15 });
+}
+
+/** Heavy wet splat + corrosive fizz + low chest thud on a direct acid hit. */
+export function playAcidHit() {
+  const a = getAudio();
+  if (!a) return;
+  resumeIfNeeded(a);
+  const t = a.context.currentTime;
+
+  boom(a, { start: t, from: 145, to: 42, sweep: 0.18, peak: 1.05, decay: 0.28 });
+  noiseBurst(a, {
+    start: t,
+    type: 'lowpass',
+    frequency: 3600,
+    endFrequency: 320,
+    peak: 0.72,
+    decay: 0.34,
+  });
+  noiseBurst(a, {
+    start: t + 0.02,
+    type: 'highpass',
+    frequency: 2400,
+    endFrequency: 1200,
+    peak: 0.52,
+    decay: 0.44,
+  });
+  slimeSquelch(a, a.master, t, { baseFreq: 240, endFreq: 90, duration: 0.25, gainPeak: 0.25 });
+}
+
+/** Dull metallic deflection clink when clicking an armored red core. */
+export function playCoreArmoredClink() {
+  const a = getAudio();
+  if (!a) return;
+  resumeIfNeeded(a);
+  const t = a.context.currentTime;
+
+  const osc1 = a.context.createOscillator();
+  const osc2 = a.context.createOscillator();
+  const g = a.context.createGain();
+  osc1.type = 'triangle';
+  osc2.type = 'square';
+  osc1.frequency.setValueAtTime(310, t);
+  osc1.frequency.exponentialRampToValueAtTime(220, t + 0.09);
+  osc2.frequency.setValueAtTime(487, t);
+  osc2.frequency.exponentialRampToValueAtTime(360, t + 0.07);
+
+  const bp = a.context.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 620;
+  bp.Q.value = 2.4;
+
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.18, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+
+  osc1.connect(bp);
+  osc2.connect(bp);
+  bp.connect(g);
+  g.connect(a.master);
+  osc1.start(t);
+  osc2.start(t);
+  osc1.stop(t + 0.14);
+  osc2.stop(t + 0.14);
+}
+
+/** Crisp high crystal ping when a core snaps from armored red to vulnerable green. */
+export function playCoreVulnerableCue() {
+  const a = getAudio();
+  if (!a) return;
+  resumeIfNeeded(a);
+  const t = a.context.currentTime;
+
+  const osc = a.context.createOscillator();
+  const overtone = a.context.createOscillator();
+  const g = a.context.createGain();
+  osc.type = 'sine';
+  overtone.type = 'triangle';
+  osc.frequency.setValueAtTime(1046.5, t); // C6
+  overtone.frequency.setValueAtTime(1567.98, t); // G6
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.09, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+  osc.connect(g);
+  overtone.connect(g);
+  g.connect(a.master);
+  osc.start(t);
+  overtone.start(t);
+  osc.stop(t + 0.2);
+  overtone.stop(t + 0.2);
+}
+
+/**
+ * Tiered core shatter & wet gel collapse splash.
+ * tier: 'intact' (clean luminous chime) | 'damaged' (cracked mid-chord) | 'shattered' (brittle dust pop)
+ */
+export function playCoreShatter(tier = 'intact') {
+  const a = getAudio();
+  if (!a) return;
+  resumeIfNeeded(a);
+  const t = a.context.currentTime;
+
+  // Collapsing gel splash common to all kills
+  slimeSquelch(a, a.master, t + 0.02, {
+    baseFreq: 190,
+    endFreq: 75,
+    duration: 0.34,
+    gainPeak: 0.26,
+  });
+  noiseBurst(a, {
+    start: t + 0.01,
+    type: 'bandpass',
+    frequency: tier === 'shattered' ? 3800 : 2800,
+    endFrequency: 900,
+    peak: tier === 'shattered' ? 0.56 : 0.34,
+    decay: tier === 'shattered' ? 0.24 : 0.18,
+  });
+
+  const freqs =
+    tier === 'intact'
+      ? [783.99, 1046.5, 1318.51, 1567.98]
+      : tier === 'damaged'
+        ? [587.33, 830.61, 1108.73]
+        : [420, 610];
+
+  freqs.forEach((f, i) => {
+    const osc = a.context.createOscillator();
+    const g = a.context.createGain();
+    osc.type = tier === 'shattered' ? 'triangle' : 'sine';
+    const start = t + i * 0.032;
+    osc.frequency.setValueAtTime(f, start);
+    if (tier === 'shattered') {
+      osc.frequency.exponentialRampToValueAtTime(f * 0.62, start + 0.14);
+    }
+    const peak = tier === 'intact' ? 0.13 : tier === 'damaged' ? 0.1 : 0.09;
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(peak, start + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + (tier === 'intact' ? 0.36 : 0.2));
+    osc.connect(g);
+    g.connect(a.master);
+    osc.start(start);
+    osc.stop(start + 0.42);
+  });
+}
+
+/** Heavy wet drop thud and swelling gel churn as a new wave spills into the cellar. */
+export function playWaveSurge(waveNum = 2) {
+  const a = getAudio();
+  if (!a) return;
+  resumeIfNeeded(a);
+  const t = a.context.currentTime;
+  const count = Math.min(4, Math.max(1, waveNum));
+
+  for (let i = 0; i < count; i += 1) {
+    const at = t + i * 0.13;
+    boom(a, { start: at, from: 118 + i * 8, to: 38, sweep: 0.2, peak: 0.65, decay: 0.32 });
+    slimeSquelch(a, a.master, at + 0.02, {
+      baseFreq: 95 + i * 18,
+      endFreq: 250 + i * 24,
+      duration: 0.32,
+      gainPeak: 0.18,
+    });
+  }
+}
+
+/** Evaporating steam hiss and warm crystalline chord as the cellar clears. */
+export function playCellarVictory() {
+  const a = getAudio();
+  if (!a) return;
+  resumeIfNeeded(a);
+  const t = a.context.currentTime;
+
+  noiseBurst(a, {
+    start: t,
+    type: 'highpass',
+    frequency: 1900,
+    endFrequency: 4800,
+    peak: 0.22,
+    decay: 1.05,
+  });
+
+  const chord = [392.0, 493.88, 587.33, 783.99, 987.77]; // G major crystalline resolve
+  chord.forEach((f, idx) => {
+    const start = t + idx * 0.095;
+    const osc = a.context.createOscillator();
+    const g = a.context.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f, start);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(0.11, start + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + 1.25);
+    osc.connect(g);
+    g.connect(a.master);
+    osc.start(start);
+    osc.stop(start + 1.35);
+  });
+}

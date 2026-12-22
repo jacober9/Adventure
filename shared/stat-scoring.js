@@ -261,6 +261,100 @@ export function computeStageScore(stageKey, rawMetrics = {}, difficulty = 'norma
       };
     }
 
+    case 'slimes': {
+      const isMobile = m.input_profile === 'mobile_touch';
+      const totalSlimes = 10;
+      const killed = clamp(Number(m.slimes_killed) || 0, 0, totalSlimes);
+      const killProgress = clamp01(killed / totalSlimes);
+
+      const greenWindowMs = Math.max(120, Number(m.green_window_ms) || (isMobile ? 400 : 600));
+      const intactMs = Math.max(60, Number(m.intact_threshold_ms) || (isMobile ? 250 : 400));
+      const dodgeCleanMs = Math.max(80, Number(m.dodge_clean_ms) || 400);
+      const paceTargetMs = isMobile ? 13500 : 16000;
+      const paceMaxMs = isMobile ? 41000 : 46000;
+
+      const spitsAttempted = Math.max(0, Number(m.spit_dodges_attempted) || 0);
+      const spitsClean = Math.max(0, Number(m.spit_clean_dodges) || 0);
+      const spitsGrazed = Math.max(0, Number(m.spit_grazes) || 0);
+      const dodgeRatio =
+        spitsAttempted > 0
+          ? clamp01((spitsClean + spitsGrazed * 0.45) / spitsAttempted)
+          : killed > 0
+            ? 0.5
+            : 0;
+
+      const missedFlashes = Math.max(0, Number(m.missed_green_flashes) || 0);
+      const greenEfficiency =
+        killed + missedFlashes > 0 ? clamp01(killed / (killed + missedFlashes)) : 0;
+
+      const activeMs = Number(m.active_combat_ms);
+      const paceRatio =
+        killed === totalSlimes && Number.isFinite(activeMs) && activeMs > 0
+          ? clamp01(1 - (activeMs - paceTargetMs) / Math.max(1000, paceMaxMs - paceTargetMs))
+          : killed > 0
+            ? killProgress * 0.35
+            : 0;
+
+      const redClicks = Math.max(0, Number(m.red_core_clicks) || 0);
+      const earlyInputs = Math.max(0, Number(m.early_inputs) || 0);
+      const spamPenalty = Math.min(0.22, redClicks * 0.025 + earlyInputs * 0.02);
+
+      const dualTaskAcc = clamp01(
+        (killProgress * 0.45 + dodgeRatio * 0.55) * (killed > 0 || spitsAttempted > 0 ? 1 : 0),
+      );
+      const primaryRatio = clamp01(
+        killProgress * 0.25 +
+          dodgeRatio * 0.35 +
+          greenEfficiency * 0.22 +
+          paceRatio * 0.18 -
+          spamPenalty,
+      );
+
+      // Secondary: reaction_speed — combine core kill median vs intact..green and spit dodge median vs clean window
+      const coreReactions = Array.isArray(m.core_kills)
+        ? m.core_kills
+            .map((k) => Number(k?.reaction_ms))
+            .filter((n) => Number.isFinite(n) && n > 0)
+        : [];
+      const coreMedian = trimmedMedian(coreReactions);
+      const coreSpeedRatio =
+        coreMedian !== null && coreMedian > 0
+          ? clamp01(
+              1 -
+                (coreMedian - intactMs * 0.65) /
+                  Math.max(80, greenWindowMs - intactMs * 0.65),
+            )
+          : null;
+
+      const rawDodgeMedian = Number(m.spit_median_dodge_ms);
+      const dodgeMedian =
+        Number.isFinite(rawDodgeMedian) && rawDodgeMedian > 0 ? rawDodgeMedian : null;
+      const dodgeSpeedRatio =
+        dodgeMedian !== null
+          ? clamp01(1 - (dodgeMedian - dodgeCleanMs * 0.4) / Math.max(100, dodgeCleanMs * 0.85))
+          : null;
+
+      let secondaryRatio = 0;
+      if (coreSpeedRatio !== null && dodgeSpeedRatio !== null) {
+        secondaryRatio = coreSpeedRatio * 0.55 + dodgeSpeedRatio * 0.45;
+      } else if (coreSpeedRatio !== null) {
+        secondaryRatio = coreSpeedRatio;
+      } else if (dodgeSpeedRatio !== null) {
+        secondaryRatio = dodgeSpeedRatio;
+      }
+
+      return {
+        primaryScore: finalizeScore(primaryRatio, ceiling),
+        secondaryScore: finalizeScore(clamp01(secondaryRatio), ceiling),
+        headlineMetric: {
+          label: 'Dual-Task Accuracy',
+          value: Math.round(dualTaskAcc * 100),
+          unit: '%',
+          lowerIsBetter: false,
+        },
+      };
+    }
+
     default: {
       // Standardized fallback scorer for future expansion minigames.
       const accuracy = Number.isFinite(Number(m.accuracy)) ? clamp01(Number(m.accuracy)) : 0.5;
@@ -327,7 +421,15 @@ export function computeCombatReadiness(statSummaries = [], equippedGear = {}) {
     const base = Number(stat.current_score);
     let boost = armorBonus + heartCharm;
 
-    if (['reaction_speed', 'timing_precision', 'visual_scanning', 'processing_speed'].includes(stat.stat_key)) {
+    if (
+      [
+        'reaction_speed',
+        'timing_precision',
+        'visual_scanning',
+        'processing_speed',
+        'divided_attention',
+      ].includes(stat.stat_key)
+    ) {
       boost += weaponBonus;
     }
     if (stat.stat_key === 'reaction_speed') boost += reactionCharm;

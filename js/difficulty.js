@@ -46,6 +46,16 @@ const NORMAL_KEYBOARD = {
   maze: { words: 12, seconds: 60 },
   regain: { pairs: REGAIN_PAIRS, showMsPerWord: 1500 },
   strike: { windows: STRIKE_WINDOWS },
+  slimes: {
+    greenWindowMs: 600,
+    intactMs: 400,
+    damagedMs: 500,
+    dodgeCleanMs: 400,
+    dodgeGrazeMs: 500,
+    spitCadenceMs: 2600,
+    driftSpeed: 1.0,
+    extractBands: [16000, 21000, 26500, 32500, 39000, 46000],
+  },
 };
 
 const HARD_KEYBOARD = {
@@ -65,6 +75,16 @@ const HARD_KEYBOARD = {
   maze: { words: 16, seconds: 45 },
   regain: { pairs: HARD_REGAIN_PAIRS, showMsPerWord: 1000 },
   strike: { windows: STRIKE_WINDOWS },
+  slimes: {
+    greenWindowMs: 500,
+    intactMs: 330,
+    damagedMs: 420,
+    dodgeCleanMs: 330,
+    dodgeGrazeMs: 420,
+    spitCadenceMs: 2000,
+    driftSpeed: 1.32,
+    extractBands: [16000, 21000, 26500, 32500, 39000, 46000],
+  },
 };
 
 const NIGHTMARE_REGAIN_PAIRS = [
@@ -93,6 +113,16 @@ const NIGHTMARE_KEYBOARD = {
   maze: { words: 18, seconds: 42 },
   regain: { pairs: NIGHTMARE_REGAIN_PAIRS, showMsPerWord: 850 },
   strike: { windows: NIGHTMARE_STRIKE_WINDOWS },
+  slimes: {
+    greenWindowMs: 400,
+    intactMs: 270,
+    damagedMs: 340,
+    dodgeCleanMs: 260,
+    dodgeGrazeMs: 340,
+    spitCadenceMs: 1500,
+    driftSpeed: 1.65,
+    extractBands: [16000, 21000, 26500, 32500, 39000, 46000],
+  },
 };
 
 export const difficulty = {
@@ -103,6 +133,13 @@ export const difficulty = {
       cliff: { windows: [660, 600, 540, 500, 470, 450] },
       fall: { ...NORMAL_KEYBOARD.fall, countdownMs: 840 },
       strike: { windows: touchStrikeWindows(STRIKE_WINDOWS) },
+      slimes: {
+        ...NORMAL_KEYBOARD.slimes,
+        greenWindowMs: 400,
+        intactMs: 250,
+        damagedMs: 300,
+        extractBands: [13500, 18000, 23000, 28500, 34500, 41000],
+      },
     },
   },
 
@@ -112,6 +149,13 @@ export const difficulty = {
       cliff: { windows: [420, 380, 340, 310, 285, 270, 260] },
       fall: { ...HARD_KEYBOARD.fall, countdownMs: 770 },
       strike: { windows: touchStrikeWindows(STRIKE_WINDOWS) },
+      slimes: {
+        ...HARD_KEYBOARD.slimes,
+        greenWindowMs: 330,
+        intactMs: 220,
+        damagedMs: 270,
+        extractBands: [13500, 18000, 23000, 28500, 34500, 41000],
+      },
     },
   },
 
@@ -121,6 +165,13 @@ export const difficulty = {
       cliff: { windows: [360, 330, 305, 285, 270, 255, 245, 235] },
       fall: { ...NIGHTMARE_KEYBOARD.fall, countdownMs: 700 },
       strike: { windows: touchStrikeWindows([320, 295, 270, 250, 235, 220]) },
+      slimes: {
+        ...NIGHTMARE_KEYBOARD.slimes,
+        greenWindowMs: 260,
+        intactMs: 190,
+        damagedMs: 230,
+        extractBands: [13500, 18000, 23000, 28500, 34500, 41000],
+      },
     },
   },
 };
@@ -149,4 +200,5 @@ export const XP_REWARD = {
   maze: 15,
   regain: 20,
   strike: 25,
+  slimes: 45,
 };

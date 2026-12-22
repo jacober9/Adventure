@@ -302,6 +302,13 @@ export const STAGE_STAT_MAP = {
     secondaryWeight: 0.35,
     isClutchStage: true,
   },
+  slimes: {
+    label: "The Butcher's Cellar",
+    primaryStat: 'divided_attention',
+    secondaryStat: 'reaction_speed',
+    secondaryWeight: 0.4,
+    isClutchStage: false,
+  },
 };
 
 /**
@@ -342,7 +349,7 @@ export const RANK_BENCHMARKS = {
 
 /** Recommended quest IDs per stat for "Train This ->" deep links to the Quest Board. */
 export const QUEST_TRAINING_MAP = {
-  reaction_speed: ['bosmere_woods', 'whispering_barrows', 'witch'],
+  reaction_speed: ['eliminate_the_slimes', 'bosmere_woods', 'whispering_barrows', 'witch'],
   timing_precision: ['witch', 'escort_lithenia'],
   visual_scanning: ['bosmere_woods', 'witch'],
   working_memory: ['whispering_barrows', 'witch'],
@@ -354,7 +361,7 @@ export const QUEST_TRAINING_MAP = {
   peripheral_awareness: ['bosmere_woods', 'escort_lithenia'],
   spatial_reasoning: ['bosmere_woods', 'witch'],
   cognitive_flexibility: ['whispering_barrows', 'witch'],
-  divided_attention: ['escort_lithenia', 'witch'],
+  divided_attention: ['eliminate_the_slimes', 'escort_lithenia', 'witch'],
   pattern_recognition: ['bosmere_woods', 'whispering_barrows'],
   lexical_speed: ['bosmere_woods', 'witch'],
   numeric_estimation: ['bosmere_woods', 'witch'],

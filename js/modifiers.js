@@ -15,6 +15,13 @@ function cloneConfig(base) {
     maze: { ...base.maze },
     regain: { ...base.regain, pairs: base.regain.pairs.map((p) => [...p]) },
     strike: { ...base.strike, windows: [...base.strike.windows] },
+    slimes: {
+      ...base.slimes,
+      extractBands: [...base.slimes.extractBands],
+      rawGreenWindowMs: base.slimes.greenWindowMs,
+      rawDodgeCleanMs: base.slimes.dodgeCleanMs,
+      rawDodgeGrazeMs: base.slimes.dodgeGrazeMs,
+    },
   };
 }
 
@@ -44,6 +51,8 @@ export function resolveRunConfig(baseConfig, equipped, { isRankExam = false } = 
 
     cfg.gather.count = Math.max(6, cfg.gather.count - cycleReduction * 2);
     cfg.maze.words = Math.max(6, cfg.maze.words - cycleReduction * 2);
+    cfg.slimes.greenWindowMs += Math.min(60, 20 + cycleReduction * 12);
+    cfg.slimes.driftSpeed *= Math.max(0.76, 1 - cycleReduction * 0.06);
   }
 
   if (typeof armor?.effect?.damageScale === 'number') {
@@ -55,6 +64,8 @@ export function resolveRunConfig(baseConfig, equipped, { isRankExam = false } = 
     if (ench.reactionBonusMs) {
       cfg.cliff.windows = cfg.cliff.windows.map((ms) => ms + ench.reactionBonusMs);
       cfg.strike.windows = cfg.strike.windows.map((ms) => ms + ench.reactionBonusMs);
+      cfg.slimes.dodgeCleanMs += ench.reactionBonusMs;
+      cfg.slimes.dodgeGrazeMs += ench.reactionBonusMs;
     }
     if (ench.memoryTimeScale) {
       cfg.apparitions.showMsPerWord = Math.round(cfg.apparitions.showMsPerWord * ench.memoryTimeScale);

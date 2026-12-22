@@ -411,7 +411,41 @@ async function completeExam(adventurerId, targetRank, exam, metrics) {
   };
 }
 
-async function completeQuest(adventurerId, questId, difficulty, reward, runXp, metrics) {
+function sanitizeBonusDrops(questId, rawDrops) {
+  if (!Array.isArray(rawDrops) || rawDrops.length === 0) return [];
+  if (questId !== 'eliminate_the_slimes') return [];
+
+  let intact = 0;
+  let damaged = 0;
+  let extract = 0;
+  for (const d of rawDrops) {
+    if (!d || typeof d !== 'object') continue;
+    const qty = Math.max(0, Math.floor(Number(d.qty) || 0));
+    if (d.itemId === 'slime_core_intact') intact += qty;
+    else if (d.itemId === 'slime_core_damaged') damaged += qty;
+    else if (d.itemId === 'slime_extract') extract += qty;
+  }
+
+  intact = Math.min(10, intact);
+  damaged = Math.min(Math.max(0, 10 - intact), damaged);
+  extract = Math.min(6, extract);
+
+  const out = [];
+  if (intact > 0) out.push({ itemId: 'slime_core_intact', qty: intact });
+  if (damaged > 0) out.push({ itemId: 'slime_core_damaged', qty: damaged });
+  if (extract > 0) out.push({ itemId: 'slime_extract', qty: extract });
+  return out;
+}
+
+async function completeQuest(
+  adventurerId,
+  questId,
+  difficulty,
+  reward,
+  runXp,
+  metrics,
+  bonusDrops = [],
+) {
   const xpAward = Math.max(reward.xp, runXp);
   const setHard = questId === 'witch' && difficulty === 'hard';
 
@@ -435,7 +469,8 @@ async function completeQuest(adventurerId, questId, difficulty, reward, runXp, m
     .run(adventurerId, questId, difficulty);
 
   const drops = [];
-  for (const drop of reward.drops ?? []) {
+  const allDrops = [...(reward.drops ?? []), ...sanitizeBonusDrops(questId, bonusDrops)];
+  for (const drop of allDrops) {
     await addInventoryItem(adventurerId, drop.itemId, drop.qty);
     const def = ITEM_BY_ID[drop.itemId];
     drops.push({ itemId: drop.itemId, name: def?.name ?? drop.itemId, qty: drop.qty });
@@ -495,7 +530,15 @@ async function completeRun(req) {
 
   const reward = quest.rewards[difficulty];
   const runXp = Math.max(0, Math.min(5_000, Number.parseInt(body.xp, 10) || 0));
-  const rewards = await completeQuest(adventurer.id, questId, difficulty, reward, runXp, body.metrics);
+  const rewards = await completeQuest(
+    adventurer.id,
+    questId,
+    difficulty,
+    reward,
+    runXp,
+    body.metrics,
+    body.bonusDrops,
+  );
 
   return {
     status: 200,

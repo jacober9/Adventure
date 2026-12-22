@@ -102,9 +102,10 @@ export function openQuestsPanel(root, lc, { guild, highlightStatKey = null, onCl
         const dropText = (rewards.drops ?? [])
           .map((d) => `${ITEM_BY_ID[d.itemId]?.name ?? d.itemId} ×${d.qty}`)
           .join(', ');
+        const salvageLine = dropText || quest.dynamicDropsNote || '';
         const preview = el('div', 'quest-preview');
         const info = el('div', 'quest-rewards');
-        info.innerHTML = `Rewards: <span class="gp-gold">${rewards.gold}g</span> · <b class="numerals">${rewards.guildPoints}</b> Guild Pts · <b class="numerals">${rewards.xp}</b> XP${dropText ? `<br><span class="quiet">Drops: ${dropText}</span>` : ''}`;
+        info.innerHTML = `Rewards: <span class="gp-gold">${rewards.gold}g</span> · <b class="numerals">${rewards.guildPoints}</b> Guild Pts · <b class="numerals">${rewards.xp}</b> XP${salvageLine ? `<br><span class="quiet">${dropText ? `Drops: ${dropText}` : salvageLine}</span>` : ''}`;
 
         const embark = document.createElement('button');
         embark.type = 'button';

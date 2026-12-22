@@ -216,6 +216,48 @@ export const ITEMS = [
     effect: {},
     effectSummary: 'Sells for 50g',
   },
+  {
+    id: 'slime_core_intact',
+    name: 'Intact Slime Core',
+    category: 'material',
+    shop: null,
+    minRank: 'F',
+    buyPrice: 0,
+    sellPrice: 24,
+    stackable: true,
+    description:
+      "A smooth crimson sphere plucked whole from a cellar slime's pulsing center before it fractured.",
+    effect: {},
+    effectSummary: 'Sells for 24g',
+  },
+  {
+    id: 'slime_core_damaged',
+    name: 'Damaged Slime Core',
+    category: 'material',
+    shop: null,
+    minRank: 'F',
+    buyPrice: 0,
+    sellPrice: 11,
+    stackable: true,
+    description:
+      'A hairline-cracked slime core still faintly warm beneath its dull glaze. Useful to apothecaries.',
+    effect: {},
+    effectSummary: 'Sells for 11g',
+  },
+  {
+    id: 'slime_extract',
+    name: 'Slime Extract',
+    category: 'material',
+    shop: null,
+    minRank: 'F',
+    buyPrice: 0,
+    sellPrice: 16,
+    stackable: true,
+    description:
+      'Pale-green living gel scooped and corked before it boiled down to brine water.',
+    effect: {},
+    effectSummary: 'Sells for 16g',
+  },
 
   // ---- Weapons (Blacksmith — reduce mini-game cycle counts) ----
   {
@@ -522,6 +564,36 @@ export const QUESTS = [
           { itemId: 'spirit_shard', qty: 2 },
           { itemId: 'grave_dust', qty: 2 },
         ],
+      },
+    },
+  },
+  {
+    id: 'eliminate_the_slimes',
+    title: 'Eliminate the Slimes',
+    type: 'contract',
+    minRank: 'F',
+    blurb:
+      "Urgent — No squeamish types. Something's got into my cold cellar and it's chewing straight through a month's worth of salted pork and smoked sausage. Bring your boots and a sharp blade. Coin and whatever's left of the bastards are yours. — Garrick, Butcher of Bosmere",
+    dynamicDropsNote: 'Salvage: up to 10 Slime Cores & 6 Slime Extract',
+    scenes: ['slimes'],
+    rewards: {
+      normal: {
+        xp: 65,
+        gold: 45,
+        guildPoints: 35,
+        drops: [],
+      },
+      hard: {
+        xp: 120,
+        gold: 95,
+        guildPoints: 65,
+        drops: [],
+      },
+      nightmare: {
+        xp: 195,
+        gold: 180,
+        guildPoints: 110,
+        drops: [],
       },
     },
   },

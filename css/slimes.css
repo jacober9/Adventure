@@ -1,0 +1,481 @@
+/* The Butcher's Cellar — Eliminate the Slimes
+   Canvas 2D + CSS visual overlays: purple acid telegraph bars, edge splatter,
+   diegetic evaporation & salvage HUD, wave story popups, and touch separation. */
+
+.slime-arena {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #0c0a09;
+  cursor: crosshair;
+}
+
+.slime-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.slime-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 48%, transparent 38%, rgba(6, 5, 4, 0.58) 100%),
+    linear-gradient(180deg, rgba(10, 7, 6, 0.62) 0%, transparent 18%, transparent 82%, rgba(8, 12, 9, 0.5) 100%);
+}
+
+/* ---------- Screen-edge acid splatter & hit shake ---------- */
+
+.slime-splatter {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  box-shadow: inset 0 0 90px 26px rgba(184, 77, 255, 0.72), inset 0 0 34px 8px rgba(226, 150, 255, 0.6);
+  background:
+    radial-gradient(circle at 12% 18%, rgba(184, 77, 255, 0.36), transparent 24%),
+    radial-gradient(circle at 86% 26%, rgba(164, 62, 248, 0.32), transparent 22%),
+    radial-gradient(circle at 22% 88%, rgba(184, 77, 255, 0.3), transparent 20%),
+    radial-gradient(circle at 80% 82%, rgba(184, 77, 255, 0.34), transparent 24%);
+}
+
+.slime-arena.is-graze .slime-splatter {
+  animation: slime-splatter-graze 420ms ease-out forwards;
+}
+
+.slime-arena.is-struck .slime-splatter {
+  animation: slime-splatter-hit 620ms ease-out forwards;
+}
+
+.slime-arena.is-graze {
+  animation: slime-shake-light 220ms ease-out;
+}
+
+.slime-arena.is-struck {
+  animation: slime-shake-heavy 340ms ease-out;
+}
+
+@keyframes slime-splatter-graze {
+  0% { opacity: 0.62; }
+  100% { opacity: 0; }
+}
+
+@keyframes slime-splatter-hit {
+  0% { opacity: 0.96; }
+  22% { opacity: 0.82; }
+  100% { opacity: 0; }
+}
+
+@keyframes slime-shake-light {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-4px, 2px); }
+  55% { transform: translate(4px, -2px); }
+  100% { transform: translate(0, 0); }
+}
+
+@keyframes slime-shake-heavy {
+  0% { transform: translate(0, 0); }
+  18% { transform: translate(-8px, 4px); }
+  38% { transform: translate(7px, -4px); }
+  58% { transform: translate(-5px, 3px); }
+  80% { transform: translate(3px, -2px); }
+  100% { transform: translate(0, 0); }
+}
+
+/* ---------- Four purple acid telegraph edge bars ---------- */
+
+.slime-bar {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border: 1px solid rgba(164, 128, 200, 0.22);
+  background: rgba(24, 18, 28, 0.36);
+  border-radius: 3px;
+  transition: background 220ms ease-out, border-color 220ms ease-out, box-shadow 220ms ease-out;
+}
+
+.slime-bar-top,
+.slime-bar-bottom {
+  left: 50%;
+  width: min(32rem, 56vw);
+  height: 1.5rem;
+  transform: translateX(-50%);
+}
+
+.slime-bar-top {
+  top: 4.1rem;
+}
+
+.slime-bar-bottom {
+  bottom: 1.15rem;
+}
+
+.slime-bar-left,
+.slime-bar-right {
+  top: 50%;
+  width: 1.65rem;
+  height: min(19rem, 42vh);
+  transform: translateY(-50%);
+}
+
+.slime-bar-left {
+  left: 1rem;
+}
+
+.slime-bar-right {
+  right: 1rem;
+}
+
+.slime-bar-key {
+  font-family: var(--font-numbers);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: rgba(231, 220, 196, 0.42);
+  text-transform: uppercase;
+  transition: color 120ms ease-out, text-shadow 120ms ease-out;
+}
+
+.slime-bar-left .slime-bar-key,
+.slime-bar-right .slime-bar-key {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+
+.slime-bar.is-lit {
+  transition: none;
+  border-color: #eab8ff;
+  background: rgba(184, 77, 255, 0.88);
+  box-shadow:
+    0 0 28px rgba(184, 77, 255, 0.86),
+    0 0 56px rgba(145, 42, 232, 0.48),
+    inset 0 0 18px rgba(234, 184, 255, 0.72);
+}
+
+.slime-bar.is-lit .slime-bar-key {
+  color: #fff6ff;
+  text-shadow: 0 0 8px rgba(255, 240, 255, 0.9);
+}
+
+.slime-bar.is-dodged {
+  border-color: rgba(168, 255, 158, 0.85);
+  background: rgba(109, 255, 92, 0.28);
+  box-shadow: 0 0 18px rgba(109, 255, 92, 0.45);
+}
+
+.slime-bar.is-graze {
+  border-color: #d996ff;
+  background: rgba(184, 77, 255, 0.52);
+  box-shadow: 0 0 20px rgba(184, 77, 255, 0.55);
+}
+
+.slime-bar.is-hit {
+  border-color: #ff4a7c;
+  background: rgba(182, 24, 62, 0.68);
+  box-shadow: 0 0 26px rgba(205, 32, 74, 0.65);
+}
+
+/* ---------- Top diegetic combat strip ---------- */
+
+.slime-hud {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  padding: 0.42rem 1.05rem;
+  border-radius: 999px;
+  border: 1px solid rgba(168, 255, 158, 0.24);
+  background: rgba(12, 13, 11, 0.72);
+  backdrop-filter: blur(5px);
+  pointer-events: none;
+  font-family: var(--font-numbers);
+  font-size: 0.84rem;
+  color: var(--parchment);
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.slime-hud-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+}
+
+.slime-hud-label {
+  font-family: var(--font-body);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.slime-hud-sep {
+  width: 1px;
+  height: 0.9rem;
+  background: rgba(231, 220, 196, 0.18);
+}
+
+.slime-hud-wave {
+  color: #b7ffae;
+  font-weight: 500;
+}
+
+.slime-hud-timer {
+  font-variant-numeric: tabular-nums;
+  min-width: 3.1rem;
+  text-align: right;
+}
+
+.slime-vials {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.slime-vial {
+  width: 0.42rem;
+  height: 0.82rem;
+  border-radius: 2px 2px 3px 3px;
+  border: 1px solid rgba(168, 255, 158, 0.35);
+  background: rgba(109, 255, 92, 0.08);
+  transition: background 280ms ease, opacity 280ms ease, box-shadow 280ms ease;
+}
+
+.slime-vial.is-full {
+  background: linear-gradient(180deg, #a8ff9e 0%, #3ca64f 100%);
+  border-color: #c8ffc0;
+  box-shadow: 0 0 6px rgba(109, 255, 92, 0.55);
+}
+
+.slime-hud-cores {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.slime-core-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.slime-core-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+
+.slime-core-dot.is-intact {
+  background: radial-gradient(circle at 35% 32%, #ffd0d0, #d93446 60%, #7d1524);
+  box-shadow: 0 0 5px rgba(255, 96, 112, 0.6);
+}
+
+.slime-core-dot.is-damaged {
+  background: radial-gradient(circle at 35% 32%, #f0c29e, #a85432 70%, #5b2616);
+}
+
+/* ---------- Between-wave & Outro overlays ---------- */
+
+.slime-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: radial-gradient(circle at 50% 45%, rgba(18, 22, 16, 0.78), rgba(8, 7, 6, 0.92));
+  animation: slime-overlay-in 360ms var(--ease-smoke) both;
+}
+
+@keyframes slime-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.slime-card {
+  width: min(36rem, 92vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 2rem 2.2rem;
+  border: 1px solid rgba(168, 255, 158, 0.28);
+  border-radius: 6px;
+  background:
+    linear-gradient(180deg, rgba(28, 25, 21, 0.96), rgba(16, 14, 12, 0.98));
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.75),
+    0 0 40px rgba(74, 158, 86, 0.14);
+}
+
+.slime-card-kicker {
+  margin: 0 0 0.4rem;
+  font-size: 0.76rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #9be892;
+}
+
+.slime-card-title {
+  margin: 0 0 1.1rem;
+  font-size: clamp(1.45rem, 1.1rem + 1.1vw, 2rem);
+  font-weight: 400;
+  color: var(--parchment);
+}
+
+.slime-card-body p {
+  margin: 0 0 0.95rem;
+  line-height: 1.68;
+  color: #d7ccb4;
+}
+
+.slime-salvage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin: 1.25rem 0 0.6rem;
+}
+
+.slime-salvage-item {
+  padding: 0.75rem 0.65rem;
+  border: 1px solid rgba(231, 220, 196, 0.16);
+  border-radius: 4px;
+  background: rgba(12, 11, 10, 0.62);
+  text-align: center;
+}
+
+.slime-salvage-item strong {
+  display: block;
+  font-family: var(--font-numbers);
+  font-size: 1.45rem;
+  font-weight: 500;
+  color: #b7ffae;
+}
+
+.slime-salvage-item span {
+  display: block;
+  margin-top: 0.18rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.slime-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem 1.25rem;
+  margin: 0.65rem 0 0;
+  font-size: 0.88rem;
+  color: var(--quiet);
+}
+
+.slime-stats-row b {
+  font-family: var(--font-numbers);
+  font-weight: 500;
+  color: var(--parchment);
+}
+
+.slime-wave-banner {
+  position: absolute;
+  top: 28%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  pointer-events: none;
+  font-family: var(--font-body);
+  font-size: clamp(1.2rem, 1rem + 0.9vw, 1.85rem);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #c8ffc0;
+  text-shadow: 0 0 18px rgba(109, 255, 92, 0.7), 0 2px 8px rgba(0, 0, 0, 0.9);
+  opacity: 0;
+  animation: slime-banner-fade 1.6s ease-out forwards;
+}
+
+@keyframes slime-banner-fade {
+  0% { opacity: 0; transform: translate(-50%, 10px); }
+  18% { opacity: 1; transform: translate(-50%, 0); }
+  75% { opacity: 0.95; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -8px); }
+}
+
+/* ---------- Mobile / Touch overrides ---------- */
+
+html.input-touch .slime-arena {
+  touch-action: none;
+}
+
+html.input-touch .slime-bar-key {
+  display: none;
+}
+
+html.input-touch .slime-hud {
+  top: calc(0.55rem + var(--touch-safe-top));
+  gap: 0.65rem;
+  padding: 0.34rem 0.78rem;
+  font-size: 0.76rem;
+  max-width: calc(100vw - 1.2rem);
+}
+
+html.input-touch .slime-hud-label {
+  display: none;
+}
+
+html.input-touch .slime-bar-top {
+  top: calc(3.15rem + var(--touch-safe-top));
+  width: min(17.5rem, 68vw);
+  height: 1.35rem;
+}
+
+html.input-touch .slime-bar-bottom {
+  bottom: calc(var(--touch-band) + 0.6rem + var(--touch-safe-bottom));
+  width: min(17.5rem, 68vw);
+  height: 1.35rem;
+}
+
+html.input-touch .slime-bar-left,
+html.input-touch .slime-bar-right {
+  top: calc(46% - (var(--touch-band) + var(--touch-safe-bottom)) * 0.35);
+  width: 1.35rem;
+  height: min(13rem, 30dvh);
+}
+
+html.input-touch .slime-bar-left {
+  left: calc(0.45rem + var(--touch-safe-left));
+}
+
+html.input-touch .slime-bar-right {
+  right: calc(0.45rem + var(--touch-safe-right));
+}
+
+html.input-touch .slime-card {
+  padding: 1.4rem 1.35rem;
+}
+
+html.input-touch .slime-salvage-grid {
+  gap: 0.45rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slime-arena.is-graze,
+  .slime-arena.is-struck {
+    animation: none;
+  }
+}

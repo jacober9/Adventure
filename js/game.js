@@ -58,6 +58,7 @@ export const SCENE_ORDER = [
   'quest-result',
   'epilogue',
   'ledger',
+  'slimes',
 ];
 
 // Where a death sends an anonymous player during the first Save the Princess run.
@@ -93,6 +94,7 @@ const state = {
   recoveryEmailVerified: false,
   guild: null,
   runMetrics: createEmptyMetrics(),
+  bonusDrops: [],
   lastRunResult: null,
 };
 
@@ -317,6 +319,7 @@ function clearLocalAdventurer() {
   state.shieldCharges = 0;
   state.stageFocusBonusMs = 0;
   state.runMetrics = createEmptyMetrics();
+  state.bonusDrops = [];
   state.lastRunResult = null;
   syncHud();
 }
@@ -439,6 +442,18 @@ function makeContext(id, token, ready) {
       recordStageMetric(state.runMetrics, stage, patch);
       save();
     }),
+    addBonusDrops: live((drops) => {
+      if (!Array.isArray(drops)) return;
+      for (const drop of drops) {
+        if (!drop || typeof drop.itemId !== 'string') continue;
+        const qty = Math.max(0, Math.floor(Number(drop.qty) || 0));
+        if (qty <= 0) continue;
+        const existing = state.bonusDrops.find((d) => d.itemId === drop.itemId);
+        if (existing) existing.qty += qty;
+        else state.bonusDrops.push({ itemId: drop.itemId, qty });
+      }
+      save();
+    }),
     telemetry: makeTelemetryContext(token),
     onFocusPotion: live((fn) => {
       if (typeof fn === 'function') focusListeners.push(fn);
@@ -508,6 +523,7 @@ async function finishOrAdvance(id) {
     difficulty: state.difficultyName,
     xp: state.runXp,
     metrics: summary,
+    bonusDrops: state.bonusDrops,
     isRankExam: state.isRankExam,
     targetRank: state.targetRank,
   };
@@ -545,6 +561,7 @@ async function finishOrAdvance(id) {
   state.targetRank = null;
   state.shieldCharges = 0;
   state.stageFocusBonusMs = 0;
+  state.bonusDrops = [];
   clearSavedRun();
   return go('quest-result');
 }
@@ -603,6 +620,7 @@ function die() {
   state.stageFocusBonusMs = 0;
   state.runXp = 0;
   state.runMetrics = createEmptyMetrics();
+  state.bonusDrops = [];
   const returnScene = state.questScenes.includes('cliff') ? DEATH_SCENE : state.questScenes[0] || DEATH_SCENE;
   state.health = maxHealth();
   clearSavedRun();
@@ -667,6 +685,7 @@ export function startRun(difficultyName = 'normal', sceneId = DEATH_SCENE) {
   state.stageFocusBonusMs = 0;
   state.difficultyName = difficulty[difficultyName] ? difficultyName : 'normal';
   state.runMetrics = createEmptyMetrics();
+  state.bonusDrops = [];
   state.health = maxHealth();
   state.runXp = 0;
   resetRecorder();
@@ -696,6 +715,7 @@ export function startQuest({ questId, difficultyName = 'normal', isRankExam = fa
   state.shieldCharges = 0;
   state.stageFocusBonusMs = 0;
   state.runMetrics = createEmptyMetrics();
+  state.bonusDrops = [];
   state.health = maxHealth();
   state.runXp = 0;
   state.lastRunResult = null;
@@ -807,6 +827,10 @@ export async function boot() {
     }
     if (scene && SCENE_ORDER.includes(scene) && !recoveryIntent) {
       id = scene;
+      if (scene === 'slimes') {
+        state.questId = 'eliminate_the_slimes';
+        state.questScenes = ['slimes'];
+      }
     }
   }
 
@@ -830,7 +854,8 @@ export async function boot() {
 
   // Resume checkpoint if mid-run, otherwise finalize any orphaned mid-run checkpoint.
   const isChallengeResume =
-    Boolean(saved) && ['cliff', 'fall', 'gather', 'apparitions', 'maze', 'regain', 'strike'].includes(id);
+    Boolean(saved) &&
+    ['cliff', 'fall', 'gather', 'apparitions', 'maze', 'regain', 'strike', 'slimes'].includes(id);
   if (isChallengeResume) {
     const ckpt = readCheckpoint();
     if (ckpt) activeRecorder = RunRecorder.fromCheckpoint(ckpt);
